@@ -1,0 +1,73 @@
+name: ff14-marketwatch CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'apps/ff14-marketwatch/**'
+      - 'packages/**'
+      - '.github/workflows/ff14-ci.yml'
+  pull_request:
+    paths:
+      - 'apps/ff14-marketwatch/**'
+      - 'packages/**'
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  test:
+    name: Lint & Test
+    runs-on: ubuntu-latest
+
+    # TODO(M2): enable postgres service when migrations are added
+    # services:
+    #   postgres:
+    #     image: postgres:16
+    #     env:
+    #       POSTGRES_USER: postgres
+    #       POSTGRES_PASSWORD: password
+    #       POSTGRES_DB: ff14_marketwatch_test
+    #     ports:
+    #       - 5432:5432
+    #     options: >-
+    #       --health-cmd pg_isready
+    #       --health-interval 10s
+    #       --health-timeout 5s
+    #       --health-retries 5
+
+    defaults:
+      run:
+        working-directory: apps/ff14-marketwatch
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+
+      # TODO(M2): enable when migrations are added
+      # - name: Install goose
+      #   run: go install github.com/pressly/goose/v3/cmd/goose@latest
+      #
+      # - name: Run migrations
+      #   run: goose -dir internal/db/migrations postgres "postgres://postgres:password@localhost:5432/ff14_marketwatch_test?sslmode=disable" up
+
+      - name: Run lint
+        run: golangci-lint run --timeout=5m
+
+      - name: Run unit tests
+        run: go test ./...
+
+      # TODO(M2): enable integration tests when they are added
+      # - name: Run integration tests
+      #   env:
+      #     TEST_DATABASE_URL: postgres://postgres:password@localhost:5432/ff14_marketwatch_test?sslmode=disable
+      #     BASE_URL: http://localhost:8081
+      #   run: go test ./integration/... -v -tags integration

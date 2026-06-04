@@ -1,0 +1,22 @@
+# Go
+*.exe
+*.test
+*.out
+*.log
+vendor/
+
+# Env
+.env
+*.env.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+postgres-data/

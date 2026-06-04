@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>短網址產生器</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f5f5;
+      color: #333;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .container { max-width: 680px; margin: 0 auto; }
+
+    h1 { font-size: 1.8rem; font-weight: 600; margin-bottom: 0.4rem; }
+
+    .subtitle { color: #666; margin-bottom: 2rem; font-size: 0.95rem; }
+
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #444; }
+
+    .input-row { display: flex; gap: 0.5rem; }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 0.65rem 1rem;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus { border-color: #4f46e5; }
+
+    button {
+      padding: 0.65rem 1.25rem;
+      background: #4f46e5;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+
+    button:hover { background: #4338ca; }
+    button:disabled { background: #a5a3f5; cursor: not-allowed; }
+
+    .result {
+      margin-top: 1rem;
+      padding: 0.75rem 1rem;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .result.error { background: #fef2f2; border-color: #fecaca; }
+
+    .result-label { font-size: 0.8rem; color: #666; margin-bottom: 0.25rem; }
+
+    .result-url { font-size: 1rem; font-weight: 500; word-break: break-all; }
+
+    .result-url a { color: #4f46e5; text-decoration: none; }
+    .result-url a:hover { text-decoration: underline; }
+
+    .copy-btn {
+      margin-top: 0.5rem;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.8rem;
+      background: #e0e7ff;
+      color: #4f46e5;
+      border-radius: 6px;
+    }
+
+    .copy-btn:hover { background: #c7d2fe; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+
+    thead th {
+      text-align: left;
+      padding: 0.5rem 0.75rem;
+      color: #666;
+      font-weight: 500;
+      border-bottom: 1px solid #eee;
+    }
+
+    tbody tr:hover { background: #fafafa; }
+
+    tbody td {
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid #f0f0f0;
+      vertical-align: middle;
+    }
+
+    .rank { color: #999; font-size: 0.85rem; width: 2rem; }
+
+    .short-link a { color: #4f46e5; text-decoration: none; font-weight: 500; }
+    .short-link a:hover { text-decoration: underline; }
+
+    .original-url {
+      color: #666;
+      font-size: 0.82rem;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .click-count { font-weight: 600; color: #4f46e5; text-align: right; }
+
+    .empty { text-align: center; color: #999; padding: 2rem 0; font-size: 0.9rem; }
+
+    .refresh-btn {
+      background: none;
+      color: #4f46e5;
+      padding: 0.25rem 0.5rem;
+      font-size: 0.85rem;
+      border: 1px solid #e0e7ff;
+      border-radius: 6px;
+      float: right;
+      margin-top: -0.25rem;
+    }
+
+    .refresh-btn:hover { background: #e0e7ff; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔗 短網址產生器</h1>
+    <p class="subtitle">輸入網址，立即產生短網址</p>
+
+    <div class="card">
+      <h2>縮短網址</h2>
+      <div class="input-row">
+        <input type="text" id="urlInput" placeholder="https://example.com/very/long/url" />
+        <button id="shortenBtn" onclick="shortenURL()">縮短</button>
+      </div>
+      <div class="result" id="result">
+        <div class="result-label">你的短網址</div>
+        <div class="result-url"><a id="shortLink" href="#" target="_blank"></a></div>
+        <button class="copy-btn" onclick="copyURL()">複製</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        🏆 點擊排行 Top 10
+        <button class="refresh-btn" onclick="loadTop()">重新整理</button>
+      </h2>
+      <table>
+        <thead>
+          <tr>
+            <th class="rank">#</th>
+            <th>短網址</th>
+            <th>原始網址</th>
+            <th style="text-align:right">點擊數</th>
+          </tr>
+        </thead>
+        <tbody id="topList">
+          <tr><td colspan="4" class="empty">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const API = '';
+
+    async function shortenURL() {
+      const input = document.getElementById('urlInput');
+      const btn = document.getElementById('shortenBtn');
+      const resultBox = document.getElementById('result');
+      const shortLink = document.getElementById('shortLink');
+
+      const url = input.value.trim();
+      if (!url) return;
+
+      btn.disabled = true;
+      btn.textContent = '處理中...';
+      resultBox.style.display = 'none';
+      resultBox.classList.remove('error');
+
+      try {
+        const res = await fetch(`${API}/shorten`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ original_url: url }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          resultBox.style.display = 'block';
+          resultBox.classList.add('error');
+          resultBox.querySelector('.result-label').textContent = '錯誤';
+          shortLink.textContent = data.error || '發生錯誤，請稍後再試';
+          shortLink.href = '#';
+          return;
+        }
+
+        resultBox.style.display = 'block';
+        resultBox.querySelector('.result-label').textContent = '你的短網址';
+        shortLink.textContent = data.short_url;
+        shortLink.href = data.short_url;
+        input.value = '';
+        loadTop();
+      } catch (e) {
+        resultBox.style.display = 'block';
+        resultBox.classList.add('error');
+        resultBox.querySelector('.result-label').textContent = '錯誤';
+        shortLink.textContent = '無法連線到伺服器';
+        shortLink.href = '#';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '縮短';
+      }
+    }
+
+    function copyURL() {
+      const url = document.getElementById('shortLink').textContent;
+      navigator.clipboard.writeText(url).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = '已複製！';
+        setTimeout(() => btn.textContent = '複製', 1500);
+      });
+    }
+
+    async function loadTop() {
+      const tbody = document.getElementById('topList');
+      try {
+        const res = await fetch(`${API}/top`);
+        const data = await res.json();
+
+        if (!data || data.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" class="empty">還沒有任何點擊紀錄</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.map((item, i) => `
+          <tr>
+            <td class="rank">${i + 1}</td>
+            <td class="short-link"><a href="${item.short_url}" target="_blank">${item.short_code}</a></td>
+            <td class="original-url" title="${item.original_url}">${item.original_url}</td>
+            <td class="click-count">${item.click_count.toLocaleString()}</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">載入失敗，請稍後再試</td></tr>';
+      }
+    }
+
+    document.getElementById('urlInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') shortenURL();
+    });
+
+    loadTop();
+  </script>
+</body>
+</html>

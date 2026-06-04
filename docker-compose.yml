@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: monorepo-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_MULTIPLE_DATABASES: urlshortener,ff14_marketwatch
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deployments/postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  urlshortener:
+    build:
+      context: ./apps/urlshortener
+      dockerfile: Dockerfile
+    container_name: urlshortener
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/urlshortener?sslmode=disable
+      BASE_URL: http://localhost:8080
+      ALLOWED_ORIGINS: http://localhost:3000
+    ports:
+      - "8080:8080"
+
+  ff14-marketwatch:
+    build:
+      context: ./apps/ff14-marketwatch
+      dockerfile: Dockerfile
+    container_name: ff14-marketwatch
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 8081
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ff14_marketwatch?sslmode=disable
+      UNIVERSALIS_USER_AGENT: "ff14-marketwatch/0.1 (+https://github.com/BrianChou-git/projects-monorepo)"
+      ADMIN_TOKEN: dev-admin-token
+    ports:
+      - "8081:8081"
+
+volumes:
+  postgres-data:
