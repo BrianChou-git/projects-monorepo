@@ -1,10 +1,10 @@
-go 1.25
+go 1.25.0
 
 use (
-	./apps/urlshortener
 	./apps/ff14-marketwatch
-	./packages/httpclient
-	./packages/logger
+	./apps/urlshortener
 	./packages/config
 	./packages/database
+	./packages/httpclient
+	./packages/logger
 )
