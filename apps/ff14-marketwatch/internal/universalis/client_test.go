@@ -37,7 +37,7 @@ func TestFetchSingle_HappyPath(t *testing.T) {
 		if r.URL.Path != "/api/v2/陸行鳥/5057" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
-		json.NewEncoder(w).Encode(want)
+		_ = json.NewEncoder(w).Encode(want)
 	}))
 	defer srv.Close()
 
@@ -57,13 +57,35 @@ func TestFetchSingle_HappyPath(t *testing.T) {
 	}
 }
 
+// 2a. FetchMulti with a single ID uses FetchSingle path (CurrentResponse format, not MultiItemResponse).
+func TestFetchMulti_SingleID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Universalis returns CurrentResponse directly for single-item paths.
+		_ = json.NewEncoder(w).Encode(universalis.CurrentResponse{ItemID: 5057, MinPrice: 42})
+	}))
+	defer srv.Close()
+
+	c := universalis.NewWithBaseURL(newTestHTTPClient(), srv.URL)
+	result, err := c.FetchMulti(context.Background(), "陸行鳥", []int{5057})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	got, ok := result[5057]
+	if !ok {
+		t.Fatal("item 5057 not in result map")
+	}
+	if got.MinPrice != 42 {
+		t.Errorf("MinPrice: got %d, want 42", got.MinPrice)
+	}
+}
+
 // 2. FetchMulti batches 250 IDs into 3 requests (100+100+50).
 func TestFetchMulti_AutoBatch(t *testing.T) {
 	var requestCount atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount.Add(1)
 		// Return an empty MultiItemResponse for each batch.
-		json.NewEncoder(w).Encode(universalis.MultiItemResponse{
+		_ = json.NewEncoder(w).Encode(universalis.MultiItemResponse{
 			Items: map[string]universalis.CurrentResponse{},
 		})
 	}))
@@ -88,7 +110,7 @@ func TestFetchMulti_AutoBatch(t *testing.T) {
 func TestFetchMulti_UnresolvedItems(t *testing.T) {
 	resolved := universalis.CurrentResponse{ItemID: 100, MinPrice: 500}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(universalis.MultiItemResponse{
+		_ = json.NewEncoder(w).Encode(universalis.MultiItemResponse{
 			Items:           map[string]universalis.CurrentResponse{"100": resolved},
 			UnresolvedItems: []int{999},
 		})
@@ -116,7 +138,7 @@ func TestFetchSingle_5xxRetry(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		json.NewEncoder(w).Encode(universalis.CurrentResponse{ItemID: 5057, MinPrice: 1})
+		_ = json.NewEncoder(w).Encode(universalis.CurrentResponse{ItemID: 5057, MinPrice: 1})
 	}))
 	defer srv.Close()
 
@@ -142,7 +164,7 @@ func TestFetchDataCenters_HappyPath(t *testing.T) {
 		if r.URL.Path != "/api/v2/data-centers" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
-		json.NewEncoder(w).Encode(want)
+		_ = json.NewEncoder(w).Encode(want)
 	}))
 	defer srv.Close()
 

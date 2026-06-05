@@ -35,8 +35,8 @@ services:
 
   ff14-marketwatch:
     build:
-      context: ./apps/ff14-marketwatch
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/ff14-marketwatch/Dockerfile
     container_name: ff14-marketwatch
     depends_on:
       postgres:

@@ -28,7 +28,7 @@ func newTestClient(cfg httpclient.Config) *httpclient.Client {
 func TestGetJSON_HappyPath(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"key": "value"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"key": "value"})
 	}))
 	defer srv.Close()
 
@@ -195,10 +195,10 @@ func TestDo_UserAgent(t *testing.T) {
 
 	const wantUA = "my-custom-agent/1.0"
 	c := httpclient.New(httpclient.Config{
-		UserAgent:  wantUA,
-		RateLimit:  rate.Inf,
-		Burst:      100,
-		MaxRetries: 0,
+		UserAgent:      wantUA,
+		RateLimit:      rate.Inf,
+		Burst:          100,
+		MaxRetries:     0,
 		InitialBackoff: 1 * time.Millisecond,
 	})
 

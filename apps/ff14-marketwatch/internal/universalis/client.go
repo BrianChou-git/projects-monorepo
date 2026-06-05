@@ -42,6 +42,9 @@ func (c *Client) FetchSingle(ctx context.Context, worldOrDC string, itemID int) 
 
 // FetchMulti fetches current market data for multiple items, batching automatically at 100 IDs per request.
 // Returns a map of itemID → *CurrentResponse; items that Universalis cannot resolve are omitted.
+//
+// When a batch contains only a single item, Universalis returns CurrentResponse (not MultiItemResponse),
+// so we call FetchSingle for that case.
 func (c *Client) FetchMulti(ctx context.Context, worldOrDC string, itemIDs []int) (map[int]*CurrentResponse, error) {
 	const batchSize = 100
 	result := make(map[int]*CurrentResponse, len(itemIDs))
@@ -52,6 +55,16 @@ func (c *Client) FetchMulti(ctx context.Context, worldOrDC string, itemIDs []int
 			end = len(itemIDs)
 		}
 		batch := itemIDs[start:end]
+
+		if len(batch) == 1 {
+			// Single-item path: Universalis returns CurrentResponse directly.
+			resp, err := c.FetchSingle(ctx, worldOrDC, batch[0])
+			if err != nil {
+				return nil, fmt.Errorf("universalis FetchMulti single item %d: %w", batch[0], err)
+			}
+			result[batch[0]] = resp
+			continue
+		}
 
 		idStrs := make([]string, len(batch))
 		for i, id := range batch {
