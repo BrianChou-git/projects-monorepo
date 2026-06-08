@@ -3,21 +3,21 @@ package universalis
 // CurrentResponse holds the current market board data for a single item in a world or DC.
 // Field names match the Universalis v2 API JSON response.
 type CurrentResponse struct {
-	ItemID              int     `json:"itemID"`
-	WorldID             int     `json:"worldID,omitempty"`
-	WorldName           string  `json:"worldName,omitempty"`
-	LastUploadTime      int64   `json:"lastUploadTime"`
-	MinPrice            int     `json:"minPrice"`
-	MinPriceNQ          int     `json:"minPriceNQ"`
-	MinPriceHQ          int     `json:"minPriceHQ"`
-	CurrentAveragePrice float64 `json:"currentAveragePrice"`
-	RegularSaleVelocity float64 `json:"regularSaleVelocity"`
-	NqSaleVelocity      float64 `json:"nqSaleVelocity"`
-	HqSaleVelocity      float64 `json:"hqSaleVelocity"`
-	UnitsForSale        int     `json:"unitsForSale"`
-	UnitsSold           int     `json:"unitsSold"`
-	Listings            []Listing
-	RecentHistory       []Sale `json:"recentHistory"`
+	ItemID              int       `json:"itemID"`
+	WorldID             int       `json:"worldID,omitempty"`
+	WorldName           string    `json:"worldName,omitempty"`
+	LastUploadTime      int64     `json:"lastUploadTime"`
+	MinPrice            int       `json:"minPrice"`
+	MinPriceNQ          int       `json:"minPriceNQ"`
+	MinPriceHQ          int       `json:"minPriceHQ"`
+	CurrentAveragePrice float64   `json:"currentAveragePrice"`
+	RegularSaleVelocity float64   `json:"regularSaleVelocity"`
+	NqSaleVelocity      float64   `json:"nqSaleVelocity"`
+	HqSaleVelocity      float64   `json:"hqSaleVelocity"`
+	UnitsForSale        int       `json:"unitsForSale"`
+	UnitsSold           int       `json:"unitsSold"`
+	Listings            []Listing `json:"listings"`
+	RecentHistory       []Sale    `json:"recentHistory"`
 }
 
 type Listing struct {
