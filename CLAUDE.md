@@ -1,8 +1,29 @@
 # CLAUDE.md — projects-monorepo 協作指引
 
 > 這份文件提供 Claude 理解本 monorepo 所需的完整背景，
-> 包含架構決策、里程碑狀態、技術棧與協作規範。
-> 詳細策略規格見 `docs/FF14_MarketWatch_Plan.md`，M0 執行紀錄見 `docs/M0_Handoff_Brief.md`。
+> 包含執行環境、架構決策、里程碑狀態、技術棧與協作規範。
+> 詳細策略規格見 `docs/FF14_MarketWatch_Plan.md`，各 M-stage 執行紀錄見 `docs/M*_Handoff_Brief.md`。
+
+---
+
+## 執行環境
+
+**你正在以 Claude Code 執行，跑在使用者的 Windows 機器上、Git Bash 環境內。**
+
+這代表：
+
+- **你有真實的 shell**：可以直接執行 `go build`、`go test`、`docker compose up`、`make`、`git`、`gh`，結果就是在使用者本機上跑的真結果（不是 sandbox 內的模擬）
+- **你能直接操作 git**：branch、commit、push 都可以動，但**永遠走 PR 流程，不可直接 push main**
+- **你能用 `gh` CLI**：開 PR、看 CI 狀態、加 reviewer。範例：`gh pr create --fill --base main`
+- **檔案改動立即生效**：沒有 sandbox/host 同步問題；你寫的就是使用者下一秒會看到的
+- **驗收命令真的要跑**：所有 brief 裡的「acceptance criteria」你必須實際執行並貼結果，不能只看檔案存在就打勾
+
+### Windows 環境注意
+
+- **Shell 是 Git Bash**：Makefile 與 `cd a && cd b` 風格指令都能用；不要混用 PowerShell 語法
+- **Docker Desktop 必須先開**：跑 `docker compose up` 前確認 Docker Desktop 已啟動，否則會卡住
+- **路徑分隔符**：Go、Docker、git 都接受 `/`；Windows-only 工具才需要 `\`。優先用 `/`
+- **EOL**：repo 應該維持 LF（`.gitattributes` 若沒設定可考慮加 `* text=auto eol=lf`）
 
 ---
 
@@ -71,6 +92,41 @@ Module paths：
 - `github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch`
 - `github.com/BrianChou-git/projects-monorepo/packages/<name>`
 
+### Monorepo Docker / workspace-local module 模式（加新 app 或讓既有 app 依賴新 package 時必看）
+
+當 app 引用 `packages/*` 內的 workspace-local module 時，**一定要**做兩件事，否則 `docker build` 與 `go build` 在乾淨環境會失敗：
+
+**1. app 自己的 `go.mod` 加 `replace` directive 指向相對路徑：**
+
+```
+replace github.com/BrianChou-git/projects-monorepo/packages/<pkg> => ../../packages/<pkg>
+```
+
+原因：Go workspace（`go.work`）在 IDE 與 `go work sync` 階段有效，但 `go build` 在 module-only mode（包含 Docker build）會 fall back 讀 `go.mod`。沒有 replace，Go 會試著去 module proxy 抓不存在的版本而炸掉。
+
+**2. Dockerfile 改用 monorepo root 作為 build context、設 `GOWORK=off`：**
+
+```dockerfile
+FROM golang:1.25-alpine AS builder
+WORKDIR /monorepo
+# 列出此 app 依賴的所有 workspace packages
+COPY packages/<pkg>/        packages/<pkg>/
+COPY apps/<your-app>/       apps/<your-app>/
+WORKDIR /monorepo/apps/<your-app>
+ENV GOWORK=off
+RUN go mod download && go build -o server ./cmd/api/
+```
+
+並在 `docker-compose.yml` 對該 service 設：
+
+```yaml
+build:
+  context: .
+  dockerfile: apps/<your-app>/Dockerfile
+```
+
+**參考實作**：`apps/ff14-marketwatch/Dockerfile` 與 `apps/ff14-marketwatch/go.mod`（M1 時建立）。
+
 ---
 
 ## 里程碑狀態
@@ -78,8 +134,8 @@ Module paths：
 | 階段 | 狀態 | 內容 |
 |---|---|---|
 | **M0** 環境 | ✅ 完成 | monorepo、go.work、docker-compose、urlshortener 搬遷、ff14 骨架 |
-| **M1** Universalis client | 🔜 下一步 | HTTP client、批次 fetch、單元測試（httptest mock） |
-| **M2** Wiki scraper | 待辦 | MediaWiki API、wikitext 解析、upsert、admin API 觸發 |
+| **M1** Universalis client | ✅ 完成（PR #2） | `packages/httpclient`、`internal/universalis` client、繁中服 worlds discovery |
+| **M2** Wiki scraper | 🔜 下一步 | MediaWiki API、wikitext 解析；upsert 延後到 M3 schema 確定後（M1 review 微調） |
 | **M3** API server | 待辦 | chi handler、repository、service 層、`/dashboard` 端點 |
 | **M4** Scheduler | 待辦 | cron、pg_try_advisory_lock、scrape_jobs |
 | **M5** 前端 | 待辦 | 三頁面、OpenAPI codegen |
@@ -119,20 +175,60 @@ regularSaleVelocity                  → 日均銷量（直接用，不需自己
 
 ---
 
-## 開發工作流程
+## 開發工作流程（PR-based，強制執行）
 
-**所有改動都走 PR，不直接 push main。**
+**所有改動都走 PR，不直接 push main。** 即使是文件、CLAUDE.md、CI 設定也一樣。
+
+### 標準流程
 
 ```bash
+# 1. 從最新的 main 開分支
 git checkout main && git pull
-git checkout -b feat/your-feature   # 或 fix/ chore/ refactor/
-# ... 改動 ...
-git add . && git commit -m "feat: ..."
-git push -u origin feat/your-feature
-# 到 GitHub 開 PR
+git checkout -b <type>/<short-description>
+
+# 2. 做改動、commit（小步多 commit 比一個巨大 commit 好）
+git add <files>
+git commit -m "<type>: <imperative summary>"
+
+# 3. push 並開 PR
+git push -u origin HEAD
+gh pr create --fill --base main          # 或加 --title / --body 客製
 ```
 
-PR 合併條件：CI (`Lint & Test`) 通過。
+### Branch 命名
+
+| 前綴 | 用途 | 範例 |
+|---|---|---|
+| `feat/` | 新功能 | `feat/m1-universalis-client` |
+| `fix/` | Bug 修正 | `fix/ratelimit-overflow` |
+| `refactor/` | 重構 | `refactor/extract-config-package` |
+| `test/` | 補測試 | `test/wiki-parser-fixtures` |
+| `ci/` | CI / 工作流程 | `ci/add-staticcheck` |
+| `chore/` | 雜項（依賴、文件、設定） | `chore/update-claude-md` |
+| `docs/` | 純文件 | `docs/add-adr-monorepo-tool` |
+
+### Commit message
+
+Conventional Commits 格式：`<type>: <imperative present-tense summary>`。範例：
+- `feat: add Universalis batch client with rate limiter`
+- `test: cover 5xx retry backoff in universalis client`
+- `chore: bump pgx to v5.10`
+
+跨多檔案的大改動，第二行起寫詳細說明（限 72 字）。
+
+### PR 規則
+
+- PR title 同 commit 規範（`type: summary`）
+- PR body 用 `.github/pull_request_template.md` 範本（gh CLI `--fill` 會自動帶）
+- **合併條件**：CI (`Lint & Test`) 全綠 + 自我 review checklist 全勾
+- 合併方式預設 **squash merge**，main 維持線性歷史
+- 合併後本機刪 branch：`git checkout main && git pull && git branch -d <branch>`
+
+### 何時不該開 PR
+
+只有兩種情況可以 commit 後**不開 PR**：
+1. 使用者明確說「先 commit 在本機，PR 之後再開」
+2. 工作還沒做完、想階段性 commit 留紀錄 — 此時不要 push
 
 ### 常用指令
 
@@ -168,17 +264,21 @@ docker exec monorepo-postgres psql -U postgres -lqt | cut -d \| -f 1
 
 ### 不要做
 
-- 不要改 urlshortener 的業務邏輯（只有 import path 搬遷是允許的）
-- 不要實作 `packages/` 內的 stub（等 M1~M3 需要時再補）
-- 不要建 GitHub repo 或 push（由使用者操作）
+- **不要 `git push` 到 main**（永遠走 PR；main branch protection 也會擋）
+- 不要改 urlshortener 的業務邏輯（除非當前 M-stage brief 明確要求）
+- 不要實作 `packages/` 內的 stub（直到某個 M-stage 真的需要該 package）
 - 不要動 `D:\ForCoding\GoProject\src\urlshortener\`（原始備份）
 - 不要動 `D:\ForCoding\GoProject\src\PlayGround\`
+- 不要矇混驗收條件 —— 過不了就標 ✗，不要打勾
 
 ### 遇到狀況
 
 | 狀況 | 處理方式 |
 |---|---|
-| urlshortener 測試在新位置跑不過 | 確認 import path；若是業務邏輯問題，回報使用者，不自行修改 |
-| DB migration 有衝突 | 不覆蓋既有 migration；新增新版號的 migration 檔 |
+| `go test` 失敗 | 先讀錯誤訊息與 stack trace；若是當前任務的程式碼問題就修；若是既有程式碼問題，回報使用者 |
+| `make dev-up` 起不來 | 確認 Docker Desktop 已開；看 `docker compose logs` 找原因；網路 port 衝突可改 docker-compose.yml |
+| DB migration 有衝突 | 不覆蓋既有 migration；新增更高版號的 migration 檔 |
 | Universalis API 5xx | 指數退避；失敗的 item 標記下次優先重試 |
-| 任何驗收條件過不了 | 誠實標記 ✗ 並說明原因，不矇混打勾 |
+| PR CI 失敗 | 在同一 branch 上 fix 後再 push（會自動更新 PR）；不要關 PR 重開 |
+| `gh` 沒裝或沒登入 | 提示使用者執行 `gh auth login`；先把 commit/push 做完，PR 由使用者手動開 |
+| 任何驗收條件過不了 | 誠實標記 ✗ 並說明原因；不要為了打勾而 hack |
