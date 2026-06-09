@@ -31,11 +31,13 @@ func main() {
 	})
 	uc := universalis.NewWithBaseURL(hc, cfg.UniversalisBaseURL)
 
-	// Wiki client uses a separate httpclient instance: different User-Agent and lower RPS.
+	// Wiki client uses a separate httpclient instance: different User-Agent, lower RPS, and HTTP/1.1
+	// forced because ff14.huijiwiki.com (Cloudflare) rejects Go's HTTP/2 TLS fingerprint.
 	whc := httpclient.New(httpclient.Config{
-		UserAgent: cfg.WikiUserAgent,
-		RateLimit: rate.Limit(cfg.WikiRPS),
-		Burst:     1,
+		UserAgent:    cfg.WikiUserAgent,
+		RateLimit:    rate.Limit(cfg.WikiRPS),
+		Burst:        1,
+		DisableHTTP2: true,
 	})
 	wc := wiki.New(whc, cfg.WikiBaseURL)
 

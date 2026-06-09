@@ -2,6 +2,7 @@ package httpclient
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,9 @@ type Config struct {
 	Burst          int
 	MaxRetries     int
 	InitialBackoff time.Duration
+	// DisableHTTP2 forces HTTP/1.1 by stripping h2 from TLS ALPN.
+	// Required for hosts behind Cloudflare that reject Go's default HTTP/2 TLS fingerprint.
+	DisableHTTP2 bool
 }
 
 type Client struct {
@@ -50,8 +54,14 @@ func New(cfg Config) *Client {
 	if cfg.InitialBackoff == 0 {
 		cfg.InitialBackoff = 500 * time.Millisecond
 	}
+	var transport http.RoundTripper
+	if cfg.DisableHTTP2 {
+		t := &http.Transport{TLSClientConfig: &tls.Config{}}
+		t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+		transport = t
+	}
 	return &Client{
-		http:           &http.Client{Timeout: cfg.Timeout},
+		http:           &http.Client{Timeout: cfg.Timeout, Transport: transport},
 		limiter:        rate.NewLimiter(cfg.RateLimit, cfg.Burst),
 		userAgent:      cfg.UserAgent,
 		maxRetries:     cfg.MaxRetries,
