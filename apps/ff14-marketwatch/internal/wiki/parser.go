@@ -20,11 +20,11 @@ var itemRe = regexp.MustCompile(`data-name="(\d+)"[^>]*data-type="item".*?class=
 // job must be a valid job code constant (e.g. JobCRP).
 //
 // The HTML is produced by action=parse&prop=text on a sub-page like
-// 筹备军需品列表/刻木匠. Each table row has level in the first <td> and one or
-// more item spans with data-name (item ID) and .item-name a (Chinese name).
+// 筹备军需品列表/刻木匠. Each table row has level in the first <td> (1–100) and
+// one or more item spans with data-name (item ID) and .item-name a (Chinese name).
 //
-// Items that cannot be parsed (missing ID or name) are skipped with a warning.
-// Returns an error if the overall success rate is below 80%.
+// Items that cannot be parsed (invalid ID or empty name) are skipped with a warning.
+// Returns an error if the parsed-item success rate drops below 80% of all regex matches.
 func ParseJobPage(html string, job string) ([]Item, error) {
 	if html == "" {
 		return nil, errors.New("ParseJobPage: empty HTML")
@@ -36,14 +36,14 @@ func ParseJobPage(html string, job string) ([]Item, error) {
 	}
 
 	var items []Item
-	skipped := 0
+	attempted := 0 // regex-matched item spans
+	succeeded := 0 // items successfully parsed
 
 	for _, row := range rows {
 		levelStr := row[1]
 		level, err := strconv.Atoi(levelStr)
-		if err != nil || level <= 0 || level >= 100 {
+		if err != nil || level <= 0 || level > 100 {
 			slog.Warn("wiki parser: invalid level, skipping row", "job", job, "level", levelStr)
-			skipped++
 			continue
 		}
 
@@ -51,23 +51,22 @@ func ParseJobPage(html string, job string) ([]Item, error) {
 		matches := itemRe.FindAllStringSubmatch(rowHTML, -1)
 		if len(matches) == 0 {
 			slog.Warn("wiki parser: no items in row, skipping", "job", job, "level", level)
-			skipped++
 			continue
 		}
 
 		for _, m := range matches {
+			attempted++
 			itemID, err := strconv.Atoi(m[1])
 			if err != nil || itemID <= 0 {
 				slog.Warn("wiki parser: invalid item ID, skipping", "job", job, "level", level, "raw", m[1])
-				skipped++
 				continue
 			}
 			name := m[2]
 			if name == "" {
 				slog.Warn("wiki parser: empty item name, skipping", "job", job, "level", level, "itemID", itemID)
-				skipped++
 				continue
 			}
+			succeeded++
 			items = append(items, Item{
 				ItemID:   itemID,
 				NameZH:   name,
@@ -78,12 +77,11 @@ func ParseJobPage(html string, job string) ([]Item, error) {
 		}
 	}
 
-	total := len(items) + skipped
-	if total > 0 {
-		successRate := float64(len(items)) / float64(total)
+	if attempted > 0 {
+		successRate := float64(succeeded) / float64(attempted)
 		if successRate < 0.80 {
 			return nil, fmt.Errorf("ParseJobPage job=%s: success rate %.0f%% < 80%% (%d/%d items parsed)",
-				job, successRate*100, len(items), total)
+				job, successRate*100, succeeded, attempted)
 		}
 	}
 
