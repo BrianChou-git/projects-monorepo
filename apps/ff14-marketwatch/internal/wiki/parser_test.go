@@ -273,4 +273,3 @@ func TestParseJobPage_LogsWarningForBadID(t *testing.T) {
 		t.Errorf("expected warning about invalid item ID in logs, got: %q", buf.String())
 	}
 }
-
