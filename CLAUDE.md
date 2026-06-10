@@ -135,8 +135,8 @@ build:
 |---|---|---|
 | **M0** 環境 | ✅ 完成 | monorepo、go.work、docker-compose、urlshortener 搬遷、ff14 骨架 |
 | **M1** Universalis client | ✅ 完成（PR #2） | `packages/httpclient`、`internal/universalis` client、繁中服 worlds discovery |
-| **M2** Wiki scraper | 🔜 下一步 | MediaWiki API、wikitext 解析；upsert 延後到 M3 schema 確定後（M1 review 微調） |
-| **M3** API server | 待辦 | chi handler、repository、service 層、`/dashboard` 端點 |
+| **M2** Wiki scraper | ✅ 完成（PR #6） | `internal/wiki`：rendered HTML 解析（非 wikitext）、8 個職業子頁面、1962 物品。`packages/httpclient` 加 `DisableHTTP2` 繞 Cloudflare |
+| **M3** API server + DB | 🔜 下一步 | items / market_snapshots migration、sqlc query、chi router、service 層、`/dashboard` ROI endpoint |
 | **M4** Scheduler | 待辦 | cron、pg_try_advisory_lock、scrape_jobs |
 | **M5** 前端 | 待辦 | 三頁面、OpenAPI codegen |
 | **M6** 部署 | 待辦 | Dockerfile、fly.io、CI deploy |
@@ -148,8 +148,23 @@ build:
 
 ### 資料來源
 
-- **物品清單**：`https://ff14.huijiwiki.com/api.php?action=parse&page=筹备军需品列表&prop=wikitext` — MediaWiki API，取 wikitext，用 regex 抽取 `{{物品图标|名稱|id}}`，id 即 FFXIV item ID
+- **物品清單**：`https://ff14.huijiwiki.com/api.php?action=parse&page={page}&prop=text` — MediaWiki API 取 **rendered HTML**（非 wikitext），8 個職業子頁面分別 fetch。HTML 內 `<span data-name="ID" data-type="item">` 提供 itemID、`.item-name a` 提供中文名、表格第一欄 `<td>` 提供 level。詳見 `docs/M2_Discovery.md`
 - **市場價格**：`GET https://universalis.app/api/v2/{worldDcRegion}/{itemIds}` — 一次最多 100 個 ID；v1 固定查繁中服 DC「陸行鳥」
+
+### Wiki Cloudflare workaround（M2 已實作）
+
+`ff14.huijiwiki.com` 在 Cloudflare 後面，對 Go 預設 client 會擋兩層：
+
+1. **TLS fingerprinting**：Go `net/http` 預設帶 HTTP/2 ALPN（`h2`），TLS handshake 跟瀏覽器不同 → 403。解法：`httpclient.Config.DisableHTTP2 = true`，強制 HTTP/1.1。
+2. **User-Agent 檢查**：自定義 bot-style UA 會收到 JS challenge。解法：`WIKI_USER_AGENT` 設成瀏覽器風格（Chrome/Firefox）。
+
+**這是脆弱方案**。若 Cloudflare 升級偵測導致 wiki client 失效，fallback 優先序：
+
+1. 改用 `Data:GCSupplyDuty.json`（`?action=raw` 不過 Cloudflare）+ XIVAPI 或其他來源補中文名
+2. 用 headless browser（chromedp / rod）做真實 TLS handshake
+3. 聯絡 灰機 wiki 維護者申請 API key 或 whitelist
+
+詳細實作見 `apps/ff14-marketwatch/internal/wiki/client.go` 與 `packages/httpclient/client.go` 的 `DisableHTTP2`。
 
 ### 關鍵 Universalis 欄位
 
@@ -223,6 +238,7 @@ Conventional Commits 格式：`<type>: <imperative present-tense summary>`。範
 - **合併條件**：CI (`Lint & Test`) 全綠 + 自我 review checklist 全勾
 - 合併方式預設 **squash merge**，main 維持線性歷史
 - 合併後本機刪 branch：`git checkout main && git pull && git branch -d <branch>`
+- **PR 開完後，把 PR description 全文也貼進對話訊息**：使用者的 reviewer（在 Cowork sandbox 內）看不到 private GitHub PR description，需要在訊息裡直接看到 coverage 數字、deviation 說明、acceptance criteria 結果。執行模型完成 M-stage 的最終回報應包含：PR URL + PR description 全文 + 任何補充。
 
 ### 何時不該開 PR
 
