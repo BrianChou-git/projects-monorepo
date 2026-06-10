@@ -46,6 +46,8 @@ services:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ff14_marketwatch?sslmode=disable
       UNIVERSALIS_USER_AGENT: "ff14-marketwatch/0.1 (+https://github.com/BrianChou-git/projects-monorepo)"
       ADMIN_TOKEN: dev-admin-token
+      WIKI_USER_AGENT: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
+      WIKI_RPS: "1"
     ports:
       - "8081:8081"
 

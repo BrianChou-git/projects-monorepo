@@ -10,7 +10,7 @@
 
 - 今天哪些籌備物品在自己的伺服器上「賣得快又賣得貴」（高 ROI）
 - 親手做來繳交划算，還是直接到市場板買來繳划算
-- 各職業的星號物品（雙倍獎勵）目前價格走勢
+- v1 不追蹤每日星號物品；v1.x 預計另加 `daily_supply_quest` 表
 
 這個工具一次抓灰機 wiki 的籌備物品總表，再批次查 Universalis 拿到每件物品在**繁中服各 World** 的當前最低價與日均銷量。
 
@@ -332,7 +332,6 @@ CREATE TABLE items (
     level        INT  NOT NULL,
     category     TEXT NOT NULL,                         -- '軍需品' | '補給品' | '希少品'
     job          TEXT,                                  -- 'CRP'..'CUL'，補給品為 NULL
-    has_star     BOOLEAN NOT NULL DEFAULT FALSE,
     wiki_url     TEXT,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -391,6 +390,7 @@ GET  /api/v1/items/{id}/history?days=7    # 該物品在繁中服的歷史快照
 GET  /api/v1/dashboard                    # 「今日推薦」：依 ROI 排序的物品清單
                                           #   ROI = min_price × regular_sale_velocity
                                           #   預設聚合繁中服 DC；可選 ?world=陸行鳥的某個world
+                                          #   v1 不含星號加成（has_star 已移除）
 POST /api/v1/admin/scrape/wiki            # 手動觸發 wiki 重抓（加 admin token）
 POST /api/v1/admin/scrape/prices          # 手動觸發價格更新（加 admin token）
 GET  /api/v1/admin/jobs?limit=20          # 看最近的 scrape_jobs 紀錄
@@ -493,6 +493,7 @@ c.Start()
 | 中文物品名與 FFXIV 官方 ID 對不上 | 直接用 wiki 模板內 ID，不做名稱比對 |
 | 排程 worker 在多 instance 部署重複跑 | PostgreSQL `pg_try_advisory_lock(<job_id>)` |
 | 累積太多 snapshot 撐爆 DB | 每月跑一次 retention job：>30 天的資料降取樣為每日 1 筆 |
+| 今日 ★ 物品 wiki 拿不到 | v1 不處理；v1.x 評估 Dalamud plugin 或社群每日清單另開 `daily_supply_quest` 表 |
 
 ---
 
