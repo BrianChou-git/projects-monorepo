@@ -48,6 +48,8 @@ services:
       ADMIN_TOKEN: dev-admin-token
       WIKI_USER_AGENT: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
       WIKI_RPS: "1"
+      TRANSLATION_TC_CSV_URL: "https://raw.githubusercontent.com/thewakingsands/ffxiv-datamining-tc/6d2c64b5c9de7369b0b9d4e3fa0fe318d7c374af/Item.csv"
+      TRANSLATION_EN_CSV_URL: "https://raw.githubusercontent.com/xivapi/ffxiv-datamining/1b5c1af6a79063015f53fda7752cc84ff0545342/csv/en/Item.csv"
     ports:
       - "8081:8081"
 
