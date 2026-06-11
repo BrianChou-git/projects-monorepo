@@ -1,0 +1,5 @@
+#,Singular,Plural,Description[1],Name,StackSize,Price{Mid},Price{Low},CanBeHq,IsUntradable
+0,,,,,0,0,0,0,0
+1,Wind Shard,Wind Shards,,Wind Shard,99,3,2,0,0
+4,Wind Shard,Wind Shards,,Wind Shard,99,3,2,0,0
+5057,Iron Ore,Iron Ores,,Iron Ore,999,1,1,0,0
