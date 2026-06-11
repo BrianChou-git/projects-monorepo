@@ -9,6 +9,13 @@ import (
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
 )
 
+// ItemUpdater is the subset of db.Queries used by FetchAndSync.
+// Accepting an interface allows unit testing without a real database.
+type ItemUpdater interface {
+	ListAllItems(ctx context.Context) ([]db.Item, error)
+	UpdateItemTranslation(ctx context.Context, arg db.UpdateItemTranslationParams) error
+}
+
 // FetchAndSync concurrently fetches TC and EN CSVs, then batch-updates the items table.
 //
 // Returns:
@@ -18,7 +25,7 @@ import (
 //   - err:       non-nil if any fetch, parse, or DB write fails
 func FetchAndSync(
 	ctx context.Context,
-	q *db.Queries,
+	q ItemUpdater,
 	fetcher *Fetcher,
 	tcURL, enURL string,
 ) (updated, missingTC, missingEN int, err error) {
