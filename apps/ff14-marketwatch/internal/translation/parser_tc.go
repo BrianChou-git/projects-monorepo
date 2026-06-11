@@ -10,10 +10,11 @@ import (
 // TCParser parses thewakingsands/ffxiv-datamining-tc Item.csv.
 //
 // Format:
-//   row 1 — position index (skip)
-//   row 2 — column names (find "Name" index here)
-//   row 3 — types (skip)
-//   row 4+ — data: col 0 = ID, col[nameIdx] = TC name
+//
+//	row 1 — position index (skip)
+//	row 2 — column names (find "Name" index here)
+//	row 3 — types (skip)
+//	row 4+ — data: col 0 = ID, col[nameIdx] = TC name
 //
 // Rows where the "Singular" column is empty are placeholder rows; skip them.
 type TCParser struct{}

@@ -10,8 +10,9 @@ import (
 // ENParser parses xivapi/ffxiv-datamining csv/en/Item.csv.
 //
 // Format:
-//   row 1 — column names (find "Name" index here; ID column is "#")
-//   row 2+ — data: col 0 = ID, col[nameIdx] = EN name
+//
+//	row 1 — column names (find "Name" index here; ID column is "#")
+//	row 2+ — data: col 0 = ID, col[nameIdx] = EN name
 //
 // Rows where Name == "" are placeholder rows; skip them.
 type ENParser struct{}
