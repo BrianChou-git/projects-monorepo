@@ -327,12 +327,12 @@ https://ff14.huijiwiki.com/api.php
 -- 物品總表（從 wiki 同步）
 CREATE TABLE items (
     id           BIGINT PRIMARY KEY,                    -- FFXIV item ID
-    name_zh      TEXT NOT NULL,
-    name_en      TEXT,                                  -- 可選，後續可從 XIVAPI 補
+    name_cn      TEXT NOT NULL,                         -- 簡中名（來自灰機 wiki）
+    name_tc      TEXT,                                  -- 繁中服遊戲內顯示名（來自 thewakingsands/ffxiv-datamining-tc CSV）
+    name_en      TEXT,                                  -- 英文名（來自 xivapi/ffxiv-datamining CSV）
     level        INT  NOT NULL,
     category     TEXT NOT NULL,                         -- '軍需品' | '補給品' | '希少品'
     job          TEXT,                                  -- 'CRP'..'CUL'，補給品為 NULL
-    wiki_url     TEXT,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
