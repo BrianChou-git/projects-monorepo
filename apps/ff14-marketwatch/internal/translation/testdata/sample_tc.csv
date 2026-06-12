@@ -1,0 +1,7 @@
+key,0,1,2,3,4,5,6,7,8,9,10,11,12,13
+#,Singular,Plural,Description[1],Description[2],Description[3],StackSize,Price{Mid},Price{Low},CanBeHq,Name,ItemSortCategory,IsUntradable,IsIndisposable,IsGlamourous
+int32,str,str,str,str,str,int32,int32,int32,bool,str,ItemSortCategory,bit,bit,bit
+0,,,,,,0,0,0,0,,1,0,0,0
+1,風之碎晶,風之碎晶之複數,,,, 99,3,2,0,風之碎晶,1,0,0,0
+4,風之碎晶,風之碎晶之複數,,,, 99,3,2,0,風之碎晶,1,0,0,0
+5057,鐵礦石,鐵礦石之複數,,,, 999,1,1,0,鐵礦石,2,0,0,0

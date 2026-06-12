@@ -1,5 +1,36 @@
 package wiki
 
+// JobLocales holds the display names for a single crafting job in three locales.
+// CN is simplified Chinese (wiki parsing), TC is traditional Chinese (game client on TC servers),
+// EN is the official English name aligned with Universalis and XIVAPI.
+type JobLocales struct {
+	NameCN string
+	NameTC string
+	NameEN string
+}
+
+// JobLocalesByCode provides locale display names for all 8 crafting jobs.
+// TC names have been confirmed by a TC-server player; do not derive them from CN via conversion.
+var JobLocalesByCode = map[string]JobLocales{
+	JobCRP: {NameCN: "刻木匠", NameTC: "木工師", NameEN: "Carpenter"},
+	JobBSM: {NameCN: "锻铁匠", NameTC: "鍛造師", NameEN: "Blacksmith"},
+	JobARM: {NameCN: "铸甲匠", NameTC: "甲冑師", NameEN: "Armorer"},
+	JobGSM: {NameCN: "雕金匠", NameTC: "金工師", NameEN: "Goldsmith"},
+	JobLTW: {NameCN: "制革匠", NameTC: "皮革師", NameEN: "Leatherworker"},
+	JobWVR: {NameCN: "裁衣匠", NameTC: "裁縫師", NameEN: "Weaver"},
+	JobALC: {NameCN: "炼金术士", NameTC: "鍊金術師", NameEN: "Alchemist"},
+	JobCUL: {NameCN: "烹调师", NameTC: "烹調師", NameEN: "Culinarian"},
+}
+
+// JobNameTC returns the traditional Chinese display name for a job code,
+// falling back to the code itself if not found.
+func JobNameTC(code string) string {
+	if jl, ok := JobLocalesByCode[code]; ok && jl.NameTC != "" {
+		return jl.NameTC
+	}
+	return code
+}
+
 // JobsByChineseName maps the simplified-Chinese job names used on ff14.huijiwiki.com
 // to FFXIV job codes.
 //
