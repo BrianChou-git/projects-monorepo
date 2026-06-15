@@ -127,6 +127,70 @@ func (q *Queries) ListItemsByJob(ctx context.Context, job string) ([]Item, error
 	return items, nil
 }
 
+const listItemsFiltered = `-- name: ListItemsFiltered :many
+SELECT id, name_cn, name_tc, name_en, level, job, category, created_at, updated_at FROM items
+WHERE
+    ($1::text IS NULL OR job = $1) AND
+    ($2::int IS NULL OR level >= $2) AND
+    ($3::int IS NULL OR level <= $3) AND
+    ($4::text IS NULL OR category = $4) AND
+    ($5::text IS NULL OR name_cn ILIKE '%' || $5 || '%' OR name_tc ILIKE '%' || $5 || '%') AND
+    ($6::bigint IS NULL OR id > $6)
+ORDER BY id
+LIMIT $7::int
+`
+
+type ListItemsFilteredParams struct {
+	Job          sql.NullString `json:"job"`
+	MinLevel     sql.NullInt32  `json:"min_level"`
+	MaxLevel     sql.NullInt32  `json:"max_level"`
+	Category     sql.NullString `json:"category"`
+	NameContains sql.NullString `json:"name_contains"`
+	AfterID      sql.NullInt64  `json:"after_id"`
+	LimitPlusOne int32          `json:"limit_plus_one"`
+}
+
+func (q *Queries) ListItemsFiltered(ctx context.Context, arg ListItemsFilteredParams) ([]Item, error) {
+	rows, err := q.db.QueryContext(ctx, listItemsFiltered,
+		arg.Job,
+		arg.MinLevel,
+		arg.MaxLevel,
+		arg.Category,
+		arg.NameContains,
+		arg.AfterID,
+		arg.LimitPlusOne,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		var i Item
+		if err := rows.Scan(
+			&i.ID,
+			&i.NameCn,
+			&i.NameTc,
+			&i.NameEn,
+			&i.Level,
+			&i.Job,
+			&i.Category,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateItemTranslation = `-- name: UpdateItemTranslation :exec
 UPDATE items
 SET name_tc = $2, name_en = $3, updated_at = NOW()
