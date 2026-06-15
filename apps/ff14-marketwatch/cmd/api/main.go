@@ -18,6 +18,9 @@ import (
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/universalis"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
 	"github.com/BrianChou-git/projects-monorepo/packages/httpclient"
+	"github.com/go-chi/chi/v5"
+	chiMiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -33,7 +36,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// pgx pool
 	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		slog.Error("failed to create pgx pool", "err", err)
@@ -47,7 +49,6 @@ func main() {
 	}
 	slog.Info("database connected")
 
-	// run migrations (embedded goose)
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	if err := runMigrations(sqlDB); err != nil {
 		slog.Error("migration failed", "err", err)
@@ -57,7 +58,6 @@ func main() {
 
 	queries := db.New(sqlDB)
 
-	// HTTP clients
 	hc := httpclient.New(httpclient.Config{
 		UserAgent: cfg.UniversalisUserAgent,
 		RateLimit: rate.Limit(cfg.UniversalisRPS),
@@ -73,7 +73,6 @@ func main() {
 	})
 	wc := wiki.New(whc, cfg.WikiBaseURL)
 
-	// separate httpclient for translation CSV to avoid interfering with wiki rate limit
 	thc := httpclient.New(httpclient.Config{
 		UserAgent: cfg.UniversalisUserAgent,
 		RateLimit: rate.Limit(5),
@@ -81,22 +80,38 @@ func main() {
 	})
 	tf := translation.NewFetcher(thc)
 
-	mux := http.NewServeMux()
+	r := chi.NewRouter()
 
-	// existing M1/M2 debug endpoints (kept until M3b)
-	mux.HandleFunc("GET /health", healthHandler)
-	mux.HandleFunc("GET /api/v1/debug/universalis", debugUniversalisHandler(uc))
-	mux.HandleFunc("GET /api/v1/debug/wiki", debugWikiHandler(wc))
+	r.Use(chiMiddleware.RequestID)
+	r.Use(chiMiddleware.RealIP)
+	r.Use(chiMiddleware.Logger)
+	r.Use(chiMiddleware.Recoverer)
+	r.Use(chiMiddleware.Timeout(60 * time.Second))
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   []string{"http://localhost:3000", "http://localhost:5173"},
+		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
+		AllowedHeaders:   []string{"Authorization", "Content-Type"},
+		AllowCredentials: false,
+		MaxAge:           300,
+	}))
 
-	// M3a debug endpoints
-	mux.HandleFunc("GET /api/v1/debug/db/health", dbHealthHandler(pool))
-	mux.HandleFunc("POST /api/v1/debug/db/refresh-items", refreshItemsHandler(wc, tf, queries, cfg))
-	mux.HandleFunc("POST /api/v1/debug/db/refresh-prices", refreshPricesHandler(uc, queries))
-	mux.HandleFunc("GET /api/v1/debug/db/items", listItemsHandler(queries))
-	mux.HandleFunc("GET /api/v1/debug/db/jobs", listJobsHandler(queries))
+	r.Get("/health", healthHandler)
+
+	r.Route("/api/v1", func(r chi.Router) {
+		// M1/M2 debug endpoints (kept until M3c)
+		r.Get("/debug/universalis", debugUniversalisHandler(uc))
+		r.Get("/debug/wiki", debugWikiHandler(wc))
+
+		// M3a debug endpoints (kept until M3c)
+		r.Get("/debug/db/health", dbHealthHandler(pool))
+		r.Post("/debug/db/refresh-items", refreshItemsHandler(wc, tf, queries, cfg))
+		r.Post("/debug/db/refresh-prices", refreshPricesHandler(uc, queries))
+		r.Get("/debug/db/items", listItemsHandler(queries))
+		r.Get("/debug/db/jobs", listJobsHandler(queries))
+	})
 
 	slog.Info("starting ff14-marketwatch", "port", cfg.Port)
-	if err := http.ListenAndServe(":"+cfg.Port, mux); err != nil {
+	if err := http.ListenAndServe(":"+cfg.Port, r); err != nil {
 		slog.Error("server failed", "err", err)
 		os.Exit(1)
 	}
@@ -135,7 +150,6 @@ func refreshItemsHandler(wc *wiki.Client, tf *translation.Fetcher, q *db.Queries
 
 		start := time.Now()
 
-		// create scrape job record
 		jobID, err := q.CreateScrapeJob(ctx, "wiki_items")
 		if err != nil {
 			slog.Error("create scrape job failed", "err", err)
@@ -156,7 +170,6 @@ func refreshItemsHandler(wc *wiki.Client, tf *translation.Fetcher, q *db.Queries
 			})
 		}
 
-		// fetch wiki items
 		items, err := wc.FetchAllItems(ctx)
 		if err != nil {
 			slog.Error("wiki fetch failed", "err", err)
@@ -165,7 +178,6 @@ func refreshItemsHandler(wc *wiki.Client, tf *translation.Fetcher, q *db.Queries
 			return
 		}
 
-		// upsert items into DB
 		upserted := 0
 		for _, item := range items {
 			if err := q.UpsertItem(ctx, db.UpsertItemParams{
@@ -183,7 +195,6 @@ func refreshItemsHandler(wc *wiki.Client, tf *translation.Fetcher, q *db.Queries
 			upserted++
 		}
 
-		// fetch and apply translations
 		updated, missingTC, missingEN, err := translation.FetchAndSync(ctx, q, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL)
 		if err != nil {
 			slog.Error("translation sync failed", "err", err)
@@ -343,7 +354,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// debugWikiHandler is a temporary M2 debug endpoint; superseded by POST /api/v1/admin/scrape/wiki in M3b.
 func debugWikiHandler(wc *wiki.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		items, err := wc.FetchAllItems(r.Context())
@@ -356,7 +366,6 @@ func debugWikiHandler(wc *wiki.Client) http.HandlerFunc {
 	}
 }
 
-// debugUniversalisHandler is a temporary M1 endpoint; superseded by proper dashboard endpoints in M3b.
 func debugUniversalisHandler(uc *universalis.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		world := r.URL.Query().Get("world")
