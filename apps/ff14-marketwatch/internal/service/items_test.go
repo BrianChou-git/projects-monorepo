@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+func TestNewItemService(t *testing.T) {
+	svc := NewItemService(nil)
+	if svc == nil {
+		t.Fatal("expected non-nil ItemService")
+	}
+}
+
+func TestNewDashboardService(t *testing.T) {
+	svc := NewDashboardService(nil)
+	if svc == nil {
+		t.Fatal("expected non-nil DashboardService")
+	}
+}
+
 func TestListParams_cursor_encoding(t *testing.T) {
 	// cursor encode/decode is in handler package; here we test service-level logic
 	t.Run("limit validation", func(t *testing.T) {

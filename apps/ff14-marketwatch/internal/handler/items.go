@@ -211,11 +211,11 @@ func (h *ItemsHandler) History(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"item_id":      history.ItemID,
-		"world_or_dc":  history.WorldOrDc,
-		"days":         history.Days,
-		"snapshots":    snaps,
-		"total":        len(snaps),
+		"item_id":     history.ItemID,
+		"world_or_dc": history.WorldOrDc,
+		"days":        history.Days,
+		"snapshots":   snaps,
+		"total":       len(snaps),
 	})
 }
 

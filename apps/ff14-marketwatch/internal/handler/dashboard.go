@@ -90,10 +90,10 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"world_or_dc":  world,
-		"items":        responseItems,
-		"total":        len(responseItems),
+		"world_or_dc":   world,
+		"items":         responseItems,
+		"total":         len(responseItems),
 		"calculated_at": time.Now().UTC(),
-		"notes":        "revenue 為售價 × 銷量的單日營業額，未扣除製作成本。v1.x 預計加入 Recipe + 素材成本以計算真實 ROI。",
+		"notes":         "revenue 為售價 × 銷量的單日營業額，未扣除製作成本。v1.x 預計加入 Recipe + 素材成本以計算真實 ROI。",
 	})
 }

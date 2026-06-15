@@ -90,7 +90,6 @@ func main() {
 	r := chi.NewRouter()
 
 	r.Use(chiMiddleware.RequestID)
-	r.Use(chiMiddleware.RealIP)
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(chiMiddleware.Timeout(60 * time.Second))
@@ -103,6 +102,15 @@ func main() {
 	}))
 
 	r.Get("/health", healthHandler)
+
+	// Let the CORS middleware handle any OPTIONS (method-not-allowed fallback).
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	})
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// M3b query endpoints

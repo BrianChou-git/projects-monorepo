@@ -6,20 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/service"
 	"github.com/go-chi/chi/v5"
 )
-
-// newTestItemsRouter wires up ItemsHandler into a chi router for testing.
-// The service is nil-queried — only cursor/limit validation tests work without a DB.
-func newTestItemsRouter(svc *service.ItemService) http.Handler {
-	r := chi.NewRouter()
-	h := NewItemsHandler(svc)
-	r.Get("/api/v1/items", h.List)
-	r.Get("/api/v1/items/{id}", h.Get)
-	r.Get("/api/v1/items/{id}/history", h.History)
-	return r
-}
 
 func TestItemsHandler_List_invalidLimit(t *testing.T) {
 	tests := []struct {
