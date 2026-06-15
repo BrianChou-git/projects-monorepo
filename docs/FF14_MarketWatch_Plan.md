@@ -8,7 +8,9 @@
 
 身為 FF14 玩家，每天上午 4 點軍需品池會更新，玩家想知道：
 
-- 今天哪些籌備物品在自己的伺服器上「賣得快又賣得貴」（高 ROI）
+- 今天哪些籌備物品在自己的伺服器上「賣得快又賣得貴」（高市場營業額（revenue））
+
+> **v1 計算的是售價×銷量的單日營業額，未含製作成本；v1.x 預計加入 Recipe + 素材成本以計算真實 ROI。**
 - 親手做來繳交划算，還是直接到市場板買來繳划算
 - v1 不追蹤每日星號物品；v1.x 預計另加 `daily_supply_quest` 表
 
@@ -387,8 +389,8 @@ CREATE TABLE scrape_jobs (
 GET  /api/v1/items                        # 物品總表（可帶 ?job=CRP&minLevel=80）
 GET  /api/v1/items/{id}                   # 單一物品詳情 + 最新價格
 GET  /api/v1/items/{id}/history?days=7    # 該物品在繁中服的歷史快照
-GET  /api/v1/dashboard                    # 「今日推薦」：依 ROI 排序的物品清單
-                                          #   ROI = min_price × regular_sale_velocity
+GET  /api/v1/dashboard                    # 「今日推薦」：依市場營業額排序的物品清單
+                                          #   revenue = max(min_price_nq × nq_velocity, min_price_hq × hq_velocity); 未含成本，非真實 ROI
                                           #   預設聚合繁中服 DC；可選 ?world=陸行鳥的某個world
                                           #   v1 不含星號加成（has_star 已移除）
 POST /api/v1/admin/scrape/wiki            # 手動觸發 wiki 重抓（加 admin token）
@@ -532,6 +534,17 @@ c.Start()
 - 每天打一次 MediaWiki `prop=revisions&rvprop=timestamp`（極輕量）
 - 比對最後修改時間，**有變才**觸發 full scrape
 - 練到：**ETag/Last-Modified 風格的條件式抓取**、**降低被爬目標負擔的禮儀**
+
+### 13.6 Recipe-based 真實 ROI 計算（v1.x）
+
+v1 dashboard 的 `revenue` 只是售價×銷量的單日營業額，未扣除製作成本，**不是真實 ROI**。v1.x 加入：
+- Recipe 爬蟲：從 xivapi/ffxiv-datamining 的 `Recipe.csv` 拉「物品 → 素材」對應
+- 新 DB 表 `recipes(item_id, ingredient_id, quantity)`
+- 素材成本遞迴計算：對 craftable item，cost = sum(ingredient.min_price × quantity)；ingredient 本身若也是 craftable 就遞迴展開
+- 真實 ROI = (sell_price - cost) ÷ cost
+- 跟 revenue 並列回給前端
+
+練到：tree traversal、cache memoization、批次價格查詢、跨資料源 join（wiki items × datamining recipes × Universalis prices）。
 
 > 建議先把 v1（M0~M7）做完並上線，再從上面挑 1~2 項做為 v1.1 的擴張題目，
 > 履歷上「v1 → v1.1」的增量設計本身就是個敘事點。
