@@ -30,3 +30,23 @@ Review 抓到 `types.go` 漏 `json:"listings"` tag（5 秒修）。urlshortener 
 ## 額外的流程與工具討論
 
 也聊到不少 project 外的事：何時用 AskUserQuestion 蒐集多選題（規劃前期）、sub-agent vs 新對話的差異與成本、Cowork sandbox vs Claude Code 的執行語意分野、VS Code Claude Code extension 與純 terminal `claude` 的取捨（建議從 integrated terminal 開始用，extension 後續視需要再裝）、Git Bash 把反斜線當 escape 的踩坑、`git checkout` 在 autocrlf 下不會強制 rewrite working tree（要 `git rm --cached -r . && git reset --hard`）。這些都不在 brief 裡，但是真實開發頻繁遇到的摩擦點。
+
+## M2：Wiki Scraper 與 Cloudflare 攻防
+
+原本以為 MediaWiki API 拿 wikitext 配 regex 抽 `{{物品图标|名|id}}` 就好。Step 0 推翻整個假設 —— 主頁是 tabber、8 個職業子頁面用 Lua `{{#invoke:GCSupplyDuty}}`、真實資料藏在 `Data:GCSupplyDuty.json` 或 rendered HTML。改走 HTML 路線。緊接著踩 Cloudflare 兩層擋（Go HTTP/2 TLS fingerprint 不像瀏覽器、bot-style UA 觸發 JS challenge），靠 `DisableHTTP2 = true` + Chrome UA 才通。產出 1962 物品。
+
+## M2 後續：CRLF 與簡中問題
+
+review 時 urlshortener `make lint` 跳 3 個 gofmt 失敗，追到是 Windows `core.autocrlf=true` 把 LF 轉 CRLF 造成 gofmt 比對假陽性，加 `.gitattributes` 強制全 repo LF 從源頭解。另一個浮現的問題：wiki 用簡中（「软糊怪的肉」），繁中服遊戲內看到的是「布丁的肉」—— 不是簡轉繁能解的，是兩個翻譯團隊獨立決策。找到 thewakingsands/ffxiv-datamining-tc 才有繁中服官方翻譯。
+
+## M3a：DB 與翻譯 pipeline
+
+Schema 設 name_cn（wiki authoritative）/ name_tc / name_en（datamining CSV）三欄。意外發現 thewakingsands TC 跟 xivapi EN 兩個 datamining repo CSV 格式不同（3 行 header vs 1 行、Name index 不同），拆兩個 parser 共用 fetcher、errgroup 並行抓。四個合理 deviation：`go:embed` 不能 `..` 改在 db package 內 expose `MigrationsFS`；Docker `GOWORK=off` 需 `go mod tidy` 補 indirect checksum；sqlc concrete type 抽 `ItemUpdater` interface 才能 mock；1962 wiki 經 PK 去重變 1960 unique。TC/EN 各 100% 覆蓋。
+
+## Meta：工作流程演進
+
+(1) Sandbox 與 Windows 端 file race —— 三次 file 寫入詭異（types.go、M2 brief、CLAUDE.md），假說是 VS Code 以 admin 跑造成 mount 衝突，已改普通使用者待驗證。(2) Claude Code context 90%+ 品質下降，定 SOP：每 M-stage 結束 `/clear`，跨階段知識留在 CLAUDE.md / docs/ / git history。(3) Sandbox 看不到 private PR description，CLAUDE.md 加規則要求執行模型把 description 全文貼回對話。(4) CLAUDE.md 新增「Go 開發踩坑備忘」段落留 4 個 sharp edge 給未來。
+
+## 與 Claude Code 協作的最大學習
+
+規劃與執行是兩種能力應分開 —— 主對話負責 scope、設計、review；執行模型負責真實命令、git、PR。產出 brief 的品質決定執行結果的穩定性；scope 切得太大、acceptance 太模糊，執行模型就會擴大解釋；切得清楚，就能穩定產出 portfolio 級的程式碼與 PR 紀錄。
