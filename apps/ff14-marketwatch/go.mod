@@ -4,6 +4,8 @@ go 1.25.0
 
 require (
 	github.com/BrianChou-git/projects-monorepo/packages/httpclient v0.0.0-00010101000000-000000000000
+	github.com/go-chi/chi/v5 v5.3.0
+	github.com/go-chi/cors v1.2.2
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/joho/godotenv v1.5.1
 	github.com/kelseyhightower/envconfig v1.4.0
