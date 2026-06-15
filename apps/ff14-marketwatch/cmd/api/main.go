@@ -14,6 +14,8 @@ import (
 
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/config"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
+	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/handler"
+	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/service"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/translation"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/universalis"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
@@ -58,6 +60,11 @@ func main() {
 
 	queries := db.New(sqlDB)
 
+	itemSvc := service.NewItemService(queries)
+	dashSvc := service.NewDashboardService(queries)
+	itemsH := handler.NewItemsHandler(itemSvc)
+	dashH := handler.NewDashboardHandler(dashSvc)
+
 	hc := httpclient.New(httpclient.Config{
 		UserAgent: cfg.UniversalisUserAgent,
 		RateLimit: rate.Limit(cfg.UniversalisRPS),
@@ -98,6 +105,14 @@ func main() {
 	r.Get("/health", healthHandler)
 
 	r.Route("/api/v1", func(r chi.Router) {
+		// M3b query endpoints
+		r.Route("/items", func(r chi.Router) {
+			r.Get("/", itemsH.List)
+			r.Get("/{id}", itemsH.Get)
+			r.Get("/{id}/history", itemsH.History)
+		})
+		r.Get("/dashboard", dashH.Get)
+
 		// M1/M2 debug endpoints (kept until M3c)
 		r.Get("/debug/universalis", debugUniversalisHandler(uc))
 		r.Get("/debug/wiki", debugWikiHandler(wc))
