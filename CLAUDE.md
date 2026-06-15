@@ -127,6 +127,41 @@ build:
 
 **參考實作**：`apps/ff14-marketwatch/Dockerfile` 與 `apps/ff14-marketwatch/go.mod`（M1 時建立）。
 
+### Go 開發踩坑備忘（累積中）
+
+各 M-stage 真實踩到的坑，下次省時間：
+
+**`go:embed` 不能用 `..`**（M3a）
+`//go:embed` 路徑不能往上跳目錄。如果 main.go 想 embed 上層的資源（例如 `internal/db/migrations/*.sql`），把 embed 寫在 **跟資源同層 package 的檔案內**（例如 `internal/db/migrations_embed.go` 暴露 `db.MigrationsFS`），main.go 引用 `db.MigrationsFS` 即可。
+
+**Docker `GOWORK=off` 後加新 dep 一定要 `go mod tidy`**（M3a）
+Dockerfile 用 `GOWORK=off` 走 module-only mode（必要：見上面 Docker pattern 段落）。這個 mode 下 `go build` 需要 `go.sum` 含**所有 indirect deps** 的 checksum。加新 direct dep 後在 push 前一定要跑：
+```
+cd apps/<your-app> && go mod tidy
+git diff go.sum  # 看 indirect deps 是否有補上
+```
+否則 Docker build 會在你看不到的 CI / production 環境炸。
+
+**goose `SetBaseFS` 後的 dir 參數是 FS 內路徑**（M3a）
+```go
+goose.SetBaseFS(db.MigrationsFS)            // FS root 是 internal/db/
+goose.Up(sqlDB, "migrations")                // ✓ 路徑是 FS 內的 "migrations"
+goose.Up(sqlDB, "internal/db/migrations")    // ✗ 會找不到
+```
+原因：`embed.FS` 的路徑是相對於 embed 那個 `.go` 檔所在的 package directory。
+
+**sqlc 的 `*db.Queries` 是 concrete type，testability 要抽 interface**（M3a）
+sqlc generate 出來的 `*db.Queries` 沒有 interface，直接傳給 service 函式會讓 unit test 必須用真實 DB。解法：在 service 層**只宣告該函式真正用到的方法**為小型 interface：
+```go
+// translation/sync.go
+type ItemUpdater interface {
+    ListAllItems(ctx context.Context) ([]db.Item, error)
+    UpdateItemTranslation(ctx context.Context, arg db.UpdateItemTranslationParams) error
+}
+func FetchAndSync(ctx context.Context, q ItemUpdater, ...) { ... }
+```
+`*db.Queries` 自然滿足這個 interface（Go 是 structural typing），call site 不用改；unit test 可用 mock 達高 coverage。**不要為了 DRY 把所有 sqlc 方法包成一個大 interface** —— 各 service 自己定義所需子集才符合 ISP（介面隔離）。
+
 ---
 
 ## 里程碑狀態
@@ -136,7 +171,8 @@ build:
 | **M0** 環境 | ✅ 完成 | monorepo、go.work、docker-compose、urlshortener 搬遷、ff14 骨架 |
 | **M1** Universalis client | ✅ 完成（PR #2） | `packages/httpclient`、`internal/universalis` client、繁中服 worlds discovery |
 | **M2** Wiki scraper | ✅ 完成（PR #6） | `internal/wiki`：rendered HTML 解析（非 wikitext）、8 個職業子頁面、1962 物品。`packages/httpclient` 加 `DisableHTTP2` 繞 Cloudflare |
-| **M3** API server + DB | 🔜 下一步 | items / market_snapshots migration、sqlc query、chi router、service 層、`/dashboard` ROI endpoint |
+| **M3a** DB + Storage | ✅ 完成（PR #10） | 3 表 + view goose migration（embedded）、sqlc query、`internal/translation` 雙來源 CSV pipeline（並行 errgroup）、5 個 debug endpoints、5 個 integration tests |
+| **M3b** HTTP + Service + Admin | 🔜 下一步 | chi router、service 層、查詢 API（`/items`、`/dashboard`、`/items/{id}/history`）、admin endpoints + bearer auth、移除 M1/M2/M3a debug endpoints |
 | **M4** Scheduler | 待辦 | cron、pg_try_advisory_lock、scrape_jobs |
 | **M5** 前端 | 待辦 | 三頁面、OpenAPI codegen |
 | **M6** 部署 | 待辦 | Dockerfile、fly.io、CI deploy |
@@ -156,7 +192,7 @@ build:
 `ff14.huijiwiki.com` 在 Cloudflare 後面，對 Go 預設 client 會擋兩層：
 
 1. **TLS fingerprinting**：Go `net/http` 預設帶 HTTP/2 ALPN（`h2`），TLS handshake 跟瀏覽器不同 → 403。解法：`httpclient.Config.DisableHTTP2 = true`，強制 HTTP/1.1。
-2. **User-Agent 檢查**：自定義 bot-style UA 會收到 JS challenge。解法：`WIKI_USER_AGENT` 設成瀏覽器風格（Chrome/Firefox）。
+2. **User-Agent 檢查**：自定義 bot-style UA 會收到 JS challenge。解法:`WIKI_USER_AGENT` 設成瀏覽器風格（Chrome/Firefox）。
 
 **這是脆弱方案**。若 Cloudflare 升級偵測導致 wiki client 失效，fallback 優先序：
 
@@ -268,6 +304,20 @@ docker exec monorepo-postgres psql -U postgres -lqt | cut -d \| -f 1
 ---
 
 ## 給 Claude 的協作規範
+
+### 工具選用
+
+驗證與探查命令請用 Go 或 shell（Git Bash），**不要呼叫 Python**。理由：
+- production code 是 Go，用 Python 驗證等於繞過了真正要測的東西（CSV encoding 細節、UTF-8 BOM、空欄位處理 Go 跟 Python 行為不同）
+- 開發機器沒裝 Python，呼叫會直接 fail
+- 替代工具一覽：
+
+| 想做的事 | 用這個 |
+|---|---|
+| 看 CSV 結構 | `head -3 file.csv`、`awk -F,`，或寫 fixture test |
+| 美化 JSON | `jq`（已是 M1/M2/M3a brief 標配） |
+| 發 HTTP | `curl` |
+| 一次性資料探查 | 寫 `cmd/<name>/main.go` 一次性 Go script，跑完刪掉 |
 
 ### 請做
 
