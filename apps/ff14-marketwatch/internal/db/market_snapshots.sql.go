@@ -10,6 +10,79 @@ import (
 	"database/sql"
 )
 
+const getDashboardRevenue = `-- name: GetDashboardRevenue :many
+SELECT
+    i.id, i.name_cn, i.name_tc, i.name_en, i.level, i.job, i.category,
+    lm.min_price_nq, lm.min_price_hq,
+    lm.nq_sale_velocity, lm.hq_sale_velocity
+FROM items i
+INNER JOIN latest_market lm ON lm.item_id = i.id
+WHERE lm.world_or_dc = $1
+  AND ($3::text IS NULL OR i.job = $3)
+  AND (COALESCE(lm.min_price_nq, 0) > 0 OR COALESCE(lm.min_price_hq, 0) > 0)
+ORDER BY
+    GREATEST(
+        COALESCE(lm.min_price_nq, 0)::float8 * COALESCE(lm.nq_sale_velocity::float8, 0),
+        COALESCE(lm.min_price_hq, 0)::float8 * COALESCE(lm.hq_sale_velocity::float8, 0)
+    ) DESC, i.id ASC
+LIMIT $2
+`
+
+type GetDashboardRevenueParams struct {
+	WorldOrDc string         `json:"world_or_dc"`
+	Limit     int32          `json:"limit"`
+	Job       sql.NullString `json:"job"`
+}
+
+type GetDashboardRevenueRow struct {
+	ID             int64          `json:"id"`
+	NameCn         string         `json:"name_cn"`
+	NameTc         sql.NullString `json:"name_tc"`
+	NameEn         sql.NullString `json:"name_en"`
+	Level          int32          `json:"level"`
+	Job            string         `json:"job"`
+	Category       string         `json:"category"`
+	MinPriceNq     sql.NullInt32  `json:"min_price_nq"`
+	MinPriceHq     sql.NullInt32  `json:"min_price_hq"`
+	NqSaleVelocity sql.NullString `json:"nq_sale_velocity"`
+	HqSaleVelocity sql.NullString `json:"hq_sale_velocity"`
+}
+
+func (q *Queries) GetDashboardRevenue(ctx context.Context, arg GetDashboardRevenueParams) ([]GetDashboardRevenueRow, error) {
+	rows, err := q.db.QueryContext(ctx, getDashboardRevenue, arg.WorldOrDc, arg.Limit, arg.Job)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetDashboardRevenueRow
+	for rows.Next() {
+		var i GetDashboardRevenueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NameCn,
+			&i.NameTc,
+			&i.NameEn,
+			&i.Level,
+			&i.Job,
+			&i.Category,
+			&i.MinPriceNq,
+			&i.MinPriceHq,
+			&i.NqSaleVelocity,
+			&i.HqSaleVelocity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLatestMarketForItem = `-- name: GetLatestMarketForItem :one
 SELECT id, item_id, world_or_dc, min_price_nq, min_price_hq, current_avg_price, regular_sale_velocity, nq_sale_velocity, hq_sale_velocity, units_for_sale, units_sold, last_upload_time, fetched_at FROM latest_market WHERE item_id = $1 AND world_or_dc = $2
 `
@@ -95,6 +168,56 @@ func (q *Queries) ListLatestMarketByWorld(ctx context.Context, worldOrDc string)
 	var items []LatestMarket
 	for rows.Next() {
 		var i LatestMarket
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.WorldOrDc,
+			&i.MinPriceNq,
+			&i.MinPriceHq,
+			&i.CurrentAvgPrice,
+			&i.RegularSaleVelocity,
+			&i.NqSaleVelocity,
+			&i.HqSaleVelocity,
+			&i.UnitsForSale,
+			&i.UnitsSold,
+			&i.LastUploadTime,
+			&i.FetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMarketHistoryForItem = `-- name: ListMarketHistoryForItem :many
+SELECT id, item_id, world_or_dc, min_price_nq, min_price_hq, current_avg_price, regular_sale_velocity, nq_sale_velocity, hq_sale_velocity, units_for_sale, units_sold, last_upload_time, fetched_at FROM market_snapshots
+WHERE item_id = $1 AND world_or_dc = $2
+  AND fetched_at >= NOW() - ($3::int * INTERVAL '1 day')
+ORDER BY fetched_at DESC
+`
+
+type ListMarketHistoryForItemParams struct {
+	ItemID    int64  `json:"item_id"`
+	WorldOrDc string `json:"world_or_dc"`
+	Column3   int32  `json:"column_3"`
+}
+
+func (q *Queries) ListMarketHistoryForItem(ctx context.Context, arg ListMarketHistoryForItemParams) ([]MarketSnapshot, error) {
+	rows, err := q.db.QueryContext(ctx, listMarketHistoryForItem, arg.ItemID, arg.WorldOrDc, arg.Column3)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarketSnapshot
+	for rows.Next() {
+		var i MarketSnapshot
 		if err := rows.Scan(
 			&i.ID,
 			&i.ItemID,

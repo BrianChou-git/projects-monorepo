@@ -27,3 +27,15 @@ SELECT COUNT(*) FROM items;
 
 -- name: CountItemsMissingTC :one
 SELECT COUNT(*) FROM items WHERE name_tc IS NULL;
+
+-- name: ListItemsFiltered :many
+SELECT * FROM items
+WHERE
+    (sqlc.narg('job')::text IS NULL OR job = sqlc.narg('job')) AND
+    (sqlc.narg('min_level')::int IS NULL OR level >= sqlc.narg('min_level')) AND
+    (sqlc.narg('max_level')::int IS NULL OR level <= sqlc.narg('max_level')) AND
+    (sqlc.narg('category')::text IS NULL OR category = sqlc.narg('category')) AND
+    (sqlc.narg('name_contains')::text IS NULL OR name_cn ILIKE '%' || sqlc.narg('name_contains') || '%' OR name_tc ILIKE '%' || sqlc.narg('name_contains') || '%') AND
+    (sqlc.narg('after_id')::bigint IS NULL OR id > sqlc.narg('after_id'))
+ORDER BY id
+LIMIT sqlc.arg('limit_plus_one')::int;
