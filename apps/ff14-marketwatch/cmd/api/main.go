@@ -15,6 +15,7 @@ import (
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/config"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/handler"
+	appMiddleware "github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/middleware"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/service"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/translation"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/universalis"
@@ -87,6 +88,9 @@ func main() {
 	})
 	tf := translation.NewFetcher(thc)
 
+	scraperSvc := service.NewScraperService(queries, wc, uc, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL, universalis.DataCenterChocobo)
+	adminH := handler.NewAdminHandler(scraperSvc)
+
 	r := chi.NewRouter()
 
 	r.Use(chiMiddleware.RequestID)
@@ -120,6 +124,16 @@ func main() {
 			r.Get("/{id}/history", itemsH.History)
 		})
 		r.Get("/dashboard", dashH.Get)
+
+		// M3c admin endpoints (bearer auth required)
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(chiMiddleware.Timeout(5 * time.Minute))
+			r.Use(appMiddleware.RequireBearerToken(cfg.AdminToken))
+			r.Post("/scrape/wiki", adminH.ScrapeWiki)
+			r.Post("/scrape/prices", adminH.ScrapePrices)
+			r.Post("/sync/translations", adminH.SyncTranslations)
+			r.Get("/jobs", adminH.ListJobs)
+		})
 
 		// M1/M2 debug endpoints (kept until M3c)
 		r.Get("/debug/universalis", debugUniversalisHandler(uc))
