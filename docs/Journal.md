@@ -50,3 +50,19 @@ Schema 設 name_cn（wiki authoritative）/ name_tc / name_en（datamining CSV�
 ## 與 Claude Code 協作的最大學習
 
 規劃與執行是兩種能力應分開 —— 主對話負責 scope、設計、review；執行模型負責真實命令、git、PR。產出 brief 的品質決定執行結果的穩定性；scope 切得太大、acceptance 太模糊，執行模型就會擴大解釋；切得清楚，就能穩定產出 portfolio 級的程式碼與 PR 紀錄。
+
+## M3b：chi Router、Service 層、Query API
+
+從 `http.NewServeMux` 換 chi + middleware stack（Logger、Recoverer、Timeout、CORS），加 4 個 query endpoints（items list/detail/history、dashboard）與 service 層。Cursor pagination 用 base64-encoded JSON 不是純 ID，為未來複合排序留擴充空間。
+
+中段碰到關鍵設計修正：dashboard 原公式 `roi_score = min_price × velocity` 被指出兩個問題 —— HQ 繳交雙倍經驗應加進公式；更根本的是「售價 × 銷量」算的是單日營業額不是真實 ROI（真實 ROI 需扣製作成本、需 Recipe 資料遞迴算、+10~15h 超範圍）。v1 誠實命名為 `revenue_nq/hq/max`、加 notes 欄位明示限制、plan §13 補 v1.x「Recipe-based 真實 ROI」路線。
+
+四個 deviation：sqlc v1.31.0 對 `SELECT (numeric × numeric)` 型別推斷不穩，revenue 計算移到 Go service 層（SQL 只 ORDER BY 用 `GREATEST(::float8)`）；chi 對未匹配 route 的 OPTIONS 回 405，CORS preflight 用 `r.MethodNotAllowed` 判斷 OPTIONS 回 200；`chiMiddleware.RealIP` SA1019 deprecated 移除；plan 文件修正當 PR 第一個 commit、同 PR 不拆。Coverage 82.4%。
+
+## Meta：file race 真相揭曉
+
+三次「sandbox Write 後檔案被截斷」（types.go、M2 brief、CLAUDE.md）原假設是 VS Code admin 權限造成 mount race。改普通使用者重試 Journal append 實測：sandbox `wc -l` 顯示舊內容、VS Code 前景看是新內容。發現 VS Code 1.124.0 在背景時 file watcher 不即時、buffer 滯後；切回前景才重新讀檔。
+
+真相：Write 成功寫入磁碟，但 sandbox mount cache 滯後、VS Code 背景 buffer 保持舊版；若 enable auto-save，VS Code foreground 觸發 save 時用舊 buffer 覆蓋磁碟新版 —— 三次截斷的真兇。admin 權限只是放大效應不是根因。
+
+協作協議：(a) 編輯檔案前確認 VS Code 沒開該檔或切前景；(b) 大幅編輯走 Claude Code（編輯器即執行者，無 race）；(c) 不靠 sandbox 驗證 Write、請使用者從 VS Code 確認。
