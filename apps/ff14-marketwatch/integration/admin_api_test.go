@@ -228,9 +228,18 @@ func TestAdminFlow_ScrapeThenSyncThenListJobs(t *testing.T) {
 	if jobsResp.StatusCode != http.StatusOK {
 		t.Fatalf("jobs status = %d, want 200", jobsResp.StatusCode)
 	}
+	type jobDTO struct {
+		ID         int64   `json:"id"`
+		JobType    string  `json:"job_type"`
+		Status     string  `json:"status"`
+		ItemsCount *int32  `json:"items_count"`
+		StartedAt  string  `json:"started_at"`
+		FinishedAt *string `json:"finished_at"`
+		Error      *string `json:"error"`
+	}
 	var jobsBody struct {
-		Jobs  []db.ScrapeJob `json:"jobs"`
-		Total int            `json:"total"`
+		Jobs  []jobDTO `json:"jobs"`
+		Total int      `json:"total"`
 	}
 	if err := json.NewDecoder(jobsResp.Body).Decode(&jobsBody); err != nil {
 		t.Fatalf("decode jobs body: %v", err)
@@ -335,8 +344,12 @@ func TestAdminListJobs_RespectsLimit(t *testing.T) {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
 	var body struct {
-		Jobs  []db.ScrapeJob `json:"jobs"`
-		Total int            `json:"total"`
+		Jobs  []struct {
+			ID      int64  `json:"id"`
+			JobType string `json:"job_type"`
+			Status  string `json:"status"`
+		} `json:"jobs"`
+		Total int `json:"total"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode: %v", err)
