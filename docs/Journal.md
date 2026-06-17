@@ -66,3 +66,27 @@ Schema 設 name_cn（wiki authoritative）/ name_tc / name_en（datamining CSV�
 真相：Write 成功寫入磁碟，但 sandbox mount cache 滯後、VS Code 背景 buffer 保持舊版；若 enable auto-save，VS Code foreground 觸發 save 時用舊 buffer 覆蓋磁碟新版 —— 三次截斷的真兇。admin 權限只是放大效應不是根因。
 
 協作協議：(a) 編輯檔案前確認 VS Code 沒開該檔或切前景；(b) 大幅編輯走 Claude Code（編輯器即執行者，無 race）；(c) 不靠 sandbox 驗證 Write、請使用者從 VS Code 確認。
+
+## M3c：Admin Endpoints、Bearer Auth、Debug Endpoints 退場
+
+新增 bearer auth middleware（`crypto/subtle.ConstantTimeCompare`、100% coverage）、4 個 admin endpoints（scrape wiki / prices / translations + jobs 列表）、移除全部 7 個 M1/M2/M3a debug endpoints。Admin route 用 per-handler `context.WithTimeout(2*time.Minute)` 解掉 chi 全域 60s Timeout 不夠用的問題。
+
+最有意義的 deviation 是 **defer FinishScrapeJob 用 `context.Background()` + 5s timeout** —— Step 7 E2E 才 catch 到的真實 bug：原本用 request ctx，HTTP 斷線時 defer 拿到 cancelled ctx、`s.q.FinishScrapeJob()` 立刻 return error 被 `_ =` 吞掉，留下 dangling `status="running"` row。修法用永不 cancel 的 background ctx + 自己的 timeout，確保 cleanup 一定執行。其他兩個 deviation：scraperSvc interface（handler mock 用）、scrapeJobDTO（`sql.NullInt32` 直接 marshal 會輸出 `{"Int32":42,"Valid":true}` 醜 JSON，DTO 轉 `*int32` 才乾淨）。
+
+整體 coverage 57%（M3b 的 items/dashboard 沒寫 unit test 拉低），但 M3c 新增 code 本身 middleware 100% / admin 98%。v1 backend 至此收口：17 個 PR 走完 M0~M3c、scrape pipeline 端到端、HTTP API 完整、~150 個 test。
+
+## Meta：Session 中斷 + 1M Context 風波
+
+Step 6（寫 integration tests）時 context 爆 100%，連 git status 都跑不動。先從 VS Code terminal 確認 git log（Steps 1-5 都 commit 了、admin_api_test.go 寫完但沒 commit），sandbox 看檔案 351 行結尾完整不是半截。復原流程：commit 該檔案 → `/clear` → 貼 resume 咒語。
+
+`/clear` 後新 session 卻跳 `API Error: Usage credits required for 1M context`。試 `/model` 切標準 Sonnet 沒用 —— Effort=high 會 override model 選擇強拉 1M context 模型。最後**把 Effort 從 high 改 medium + VS Code 重開 + 跑 update-config skill** 才生效。新 session 走標準 200K context 順利完成 Steps 7-8。
+
+## 改進方向
+
+問題分三層，**Execution model 設定是主因，brief 結構與 scope 是輔因**。
+
+**主因（Claude Code 設定）**：Effort=high 隱性升級 1M context；帳號沒 usage credits 就會炸。改進：CLAUDE.md 新增「Claude Code 執行設定」段落，明寫「啟動前確認 Effort=medium、Model 顯式選 Sonnet 非 auto」，大型 M-stage 啟動前先檢查。
+
+**輔因 1（scope 比 M3b 廣）**：M3c 含 middleware、service、handler、移除 debug、integration tests 五種元件，比 M3b 多一類（auth middleware 是新類別）。LOC 看似差不多但「元件多樣性」吃 context。改進：brief 元件超過 4 種就考慮拆子段（M3c.1 middleware + service / M3c.2 endpoints + tests）。
+
+**輔因 2（brief 長度 + checkpoint 是 suggestion 不是 enforcement）**：M3c brief 500+ 行、每次 re-read 吃 context；§4 只說「建議考慮 /compact」沒強制。改進：brief 拆「核心 spec」（§0~§5 必讀）+ 「附錄」（§6~§8 需要時查）兩檔；checkpoint 升級成「每 commit 後檢查 context、超過 70% 強制 /compact」。可選更進階：建 `skills/m-stage-execute.skill.md` 把規則包成執行流程，讓 Claude Code 直接 invoke。
