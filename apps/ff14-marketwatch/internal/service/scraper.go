@@ -75,7 +75,9 @@ func (s *ScraperService) ScrapeWiki(ctx context.Context) (*WikiScrapeResult, err
 		finalErrMsg string
 	)
 	defer func() {
-		_ = s.q.FinishScrapeJob(ctx, db.FinishScrapeJobParams{
+		finCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = s.q.FinishScrapeJob(finCtx, db.FinishScrapeJobParams{
 			ID:         jobID,
 			Status:     finalStatus,
 			ItemsCount: int32Null(int32(upserted)),
@@ -133,7 +135,9 @@ func (s *ScraperService) ScrapePrices(ctx context.Context) (*PriceScrapeResult, 
 		finalErrMsg string
 	)
 	defer func() {
-		_ = s.q.FinishScrapeJob(ctx, db.FinishScrapeJobParams{
+		finCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = s.q.FinishScrapeJob(finCtx, db.FinishScrapeJobParams{
 			ID:         jobID,
 			Status:     finalStatus,
 			ItemsCount: int32Null(int32(inserted)),
@@ -213,7 +217,9 @@ func (s *ScraperService) SyncTranslations(ctx context.Context) (*TranslationSync
 		finalErrMsg                   string
 	)
 	defer func() {
-		_ = s.q.FinishScrapeJob(ctx, db.FinishScrapeJobParams{
+		finCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = s.q.FinishScrapeJob(finCtx, db.FinishScrapeJobParams{
 			ID:         jobID,
 			Status:     finalStatus,
 			ItemsCount: int32Null(int32(updated)),

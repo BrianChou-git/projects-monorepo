@@ -6,11 +6,51 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/service"
 )
 
+type scrapeJobDTO struct {
+	ID         int64   `json:"id"`
+	JobType    string  `json:"job_type"`
+	Status     string  `json:"status"`
+	ItemsCount *int32  `json:"items_count"`
+	StartedAt  string  `json:"started_at"`
+	FinishedAt *string `json:"finished_at"`
+	Error      *string `json:"error"`
+}
+
+func toScrapeJobDTO(j db.ScrapeJob) scrapeJobDTO {
+	dto := scrapeJobDTO{
+		ID:        j.ID,
+		JobType:   j.JobType,
+		Status:    j.Status,
+		StartedAt: j.StartedAt.UTC().Format(time.RFC3339Nano),
+	}
+	if j.ItemsCount.Valid {
+		v := j.ItemsCount.Int32
+		dto.ItemsCount = &v
+	}
+	if j.FinishedAt.Valid {
+		s := j.FinishedAt.Time.UTC().Format(time.RFC3339Nano)
+		dto.FinishedAt = &s
+	}
+	if j.Error.Valid && j.Error.String != "" {
+		dto.Error = &j.Error.String
+	}
+	return dto
+}
+
+// scraperSvc is the subset of service.ScraperService used by AdminHandler.
+type scraperSvc interface {
+	ScrapeWiki(ctx context.Context) (*service.WikiScrapeResult, error)
+	ScrapePrices(ctx context.Context) (*service.PriceScrapeResult, error)
+	SyncTranslations(ctx context.Context) (*service.TranslationSyncResult, error)
+	ListJobs(ctx context.Context, limit int32) ([]db.ScrapeJob, error)
+}
+
 type AdminHandler struct {
-	scraper *service.ScraperService
+	scraper scraperSvc
 }
 
 func NewAdminHandler(scraper *service.ScraperService) *AdminHandler {
@@ -94,8 +134,12 @@ func (h *AdminHandler) ListJobs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	dtos := make([]scrapeJobDTO, len(jobs))
+	for i, j := range jobs {
+		dtos[i] = toScrapeJobDTO(j)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"jobs":  jobs,
-		"total": len(jobs),
+		"jobs":  dtos,
+		"total": len(dtos),
 	})
 }
