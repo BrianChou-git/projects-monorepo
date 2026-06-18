@@ -217,7 +217,6 @@ func toDTO(j db.ScrapeJob) scrapeJobDTO { ... }
 | **M5** 前端 | 待辦 | 三頁面、OpenAPI codegen |
 | **M6** 部署 | 待辦 | Dockerfile、fly.io、CI deploy |
 | **M7** Portfolio 加分 | 待辦 | ADR、integration test、README 架構圖 |
-| **M7a** ADRs | 🔜 下一步 | docs/adr/ 5-6 篇 ADR 凍結 v1 backend 設計決策（Go workspaces、PG、sqlc、chi、datamining CSV、revenue vs ROI） |
 
 ---
 
