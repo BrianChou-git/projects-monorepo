@@ -15,9 +15,19 @@ import (
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
 )
 
+// dashboardGetter is the subset of DashboardService used by WebHandler.
+type dashboardGetter interface {
+	Get(ctx context.Context, p service.DashboardParams) ([]service.DashboardItem, error)
+}
+
+// itemLister is the subset of ItemService used by WebHandler.
+type itemLister interface {
+	List(ctx context.Context, p service.ListParams) (*service.ListResult, error)
+}
+
 type WebHandler struct {
-	items     *service.ItemService
-	dashboard *service.DashboardService
+	items     itemLister
+	dashboard dashboardGetter
 }
 
 func NewWebHandler(items *service.ItemService, dashboard *service.DashboardService) *WebHandler {
