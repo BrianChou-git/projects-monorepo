@@ -21,3 +21,6 @@ Thumbs.db
 # Docker
 postgres-data/
 .claude/
+
+# Local dev binaries (tailwindcss standalone, etc.)
+bin/
