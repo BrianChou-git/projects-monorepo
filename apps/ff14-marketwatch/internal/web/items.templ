@@ -1,0 +1,47 @@
+package web
+
+type ItemRow struct {
+	ID     int64
+	NameTc string
+	NameCn string
+	Level  int32
+	Job    string
+}
+
+var jobs = []struct {
+	Code string
+	Name string
+}{
+	{"CRP", "刻木匠"},
+	{"BSM", "鍛鐵匠"},
+	{"ARM", "甲冑匠"},
+	{"GSM", "雕金匠"},
+	{"LTW", "制革匠"},
+	{"WVR", "裁縫匠"},
+	{"ALC", "煉金術士"},
+	{"CUL", "烹調師"},
+}
+
+templ Items(rows []ItemRow, nextCursor string, selectedJob string) {
+	@Layout("Items") {
+		<h1 class="text-2xl font-bold mb-4">籌備物品列表</h1>
+		<div class="mb-4">
+			<form hx-get="/items/table" hx-target="#items-table" hx-trigger="change">
+				<label class="text-sm font-medium text-gray-700 mr-2">職業篩選：</label>
+				<select name="job" class="border border-gray-300 rounded px-3 py-1 text-sm">
+					<option value="">全部職業</option>
+					for _, j := range jobs {
+						if j.Code == selectedJob {
+							<option value={ j.Code } selected>{ j.Name }</option>
+						} else {
+							<option value={ j.Code }>{ j.Name }</option>
+						}
+					}
+				</select>
+			</form>
+		</div>
+		<div id="items-table">
+			@ItemsTable(rows, nextCursor)
+		</div>
+	}
+}

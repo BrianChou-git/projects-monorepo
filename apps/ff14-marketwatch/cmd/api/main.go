@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"io/fs"
+
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/config"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/handler"
@@ -15,6 +17,7 @@ import (
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/service"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/translation"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/universalis"
+	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/web"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
 	"github.com/BrianChou-git/projects-monorepo/packages/httpclient"
 	"github.com/go-chi/chi/v5"
@@ -61,6 +64,7 @@ func main() {
 	dashSvc := service.NewDashboardService(queries)
 	itemsH := handler.NewItemsHandler(itemSvc)
 	dashH := handler.NewDashboardHandler(dashSvc)
+	webH := web.NewWebHandler(itemSvc, dashSvc)
 
 	hc := httpclient.New(httpclient.Config{
 		UserAgent: cfg.UniversalisUserAgent,
@@ -100,6 +104,19 @@ func main() {
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
+
+	// Static assets (embedded)
+	staticFS, err := fs.Sub(web.StaticFS, "static")
+	if err != nil {
+		slog.Error("failed to create static sub-fs", "err", err)
+		os.Exit(1)
+	}
+	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
+
+	// HTML pages
+	r.Get("/", webH.DashboardHTML)
+	r.Get("/items", webH.ItemsHTML)
+	r.Get("/items/table", webH.ItemsTableHTML)
 
 	r.Get("/health", healthHandler)
 
