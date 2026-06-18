@@ -162,6 +162,18 @@ func FetchAndSync(ctx context.Context, q ItemUpdater, ...) { ... }
 ```
 `*db.Queries` 自然滿足這個 interface（Go 是 structural typing），call site 不用改；unit test 可用 mock 達高 coverage。**不要為了 DRY 把所有 sqlc 方法包成一個大 interface** —— 各 service 自己定義所需子集才符合 ISP（介面隔離）。
 
+**`go get` 在 workspace 模式下不會更新 app 的 `go.mod`**（M3b）
+Go workspace（`go.work`）模式下執行 `go get github.com/foo/bar` 只更新 workspace-level 的 `go.sum`，**不會**自動把它寫進個別 app 的 `go.mod` require 區塊。結果是 IDE/`go build`（workspace mode）正常，但 `GOWORK=off go build`（CI / Docker）找不到這個 import 而失敗。加新外部 dep 時：手動編輯 `apps/<app>/go.mod` 的 `require` 區塊，再跑 `cd apps/<app> && go mod tidy` 補上 indirect deps 與 checksum。不要只依賴 `go get` 或 `go work sync`。
+
+**sqlc 對 NUMERIC 計算欄位的型別推斷不穩定**（M3b）
+sqlc v1.31.0 對 `SELECT (numeric_col1 * numeric_col2)` 這類計算欄位型別推斷不穩定，可能產生 `int32` 或 `interface{}`，導致 runtime 掃描 NUMERIC 值時失敗（M3b 的 `GetDashboardRevenue` 踩到）。處理策略：避免在 sqlc query 的 SELECT 中放複雜 NUMERIC 計算；改在 Go service 層計算，或把結果 `::float8` cast（sqlc 可正確推斷為 `float64`）。SQL 的 `ORDER BY` 仍可保留 NUMERIC 計算表達式（不需要 SELECT 它）。
+
+**`chiMiddleware.RealIP` 已 deprecated，新 chi router 不要加**（M3b）
+`go-chi/chi/v5` 的 `middleware.RealIP` 因 IP spoofing 安全疑慮被標記為 deprecated（staticcheck SA1019 會擋 lint）。之後加 chi middleware stack 時跳過這個；真的需要 real IP 時，評估安全的替代方案（例如只在已知 trusted proxy 後面才啟用，或用明確的 proxy 白名單機制）。
+
+**CORS preflight 要帶 `Access-Control-Request-Method` header 才會通**（M3b）
+標準 CORS preflight 必須帶 `Access-Control-Request-Method` header，`go-chi/cors` 才會回 200 + `Access-Control-Allow-Origin`。手動 curl 測試 OPTIONS 時別忘了加這個 header，否則會誤判 CORS 設定有問題。若想讓不帶此 header 的 OPTIONS 也回 200，需額外加 `r.MethodNotAllowed(...)` handler（見 `apps/ff14-marketwatch/cmd/api/main.go`）。
+
 ---
 
 ## 里程碑狀態

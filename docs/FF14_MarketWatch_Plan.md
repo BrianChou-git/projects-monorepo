@@ -92,7 +92,7 @@ projects-monorepo/
 │       ├── internal/
 │       │   ├── domain/              # Item, MarketSnapshot 等 entity
 │       │   ├── repository/          # postgres 實作（sqlc 產出 or pgx 手寫）
-│       │   ├── service/             # 業務邏輯：合併 item + price，計算 ROI
+│       │   ├── service/             # 業務邏輯：合併 item + price，計算 revenue（v1 非真實 ROI，見 §13.6）
 │       │   ├── handler/             # HTTP handlers (chi router)
 │       │   ├── universalis/         # Universalis API client
 │       │   ├── wiki/                # MediaWiki scraper
@@ -450,7 +450,7 @@ c.Start()
 
 無論哪個方案，**最少要有的頁面**：
 
-1. `/` 首頁：選 World/DC → 顯示今日 ROI 排行榜（卡片或表格）
+1. `/` 首頁：選 World/DC → 顯示今日 revenue 排行榜（卡片或表格；v1.x 才有真實 ROI，見 §13.6）
 2. `/items/[id]`：物品詳情、價格走勢圖（recharts / chart.js）、近期成交
 3. `/about`：技術棧介紹（給面試官看）
 
