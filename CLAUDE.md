@@ -162,6 +162,8 @@ func FetchAndSync(ctx context.Context, q ItemUpdater, ...) { ... }
 ```
 `*db.Queries` 自然滿足這個 interface（Go 是 structural typing），call site 不用改；unit test 可用 mock 達高 coverage。**不要為了 DRY 把所有 sqlc 方法包成一個大 interface** —— 各 service 自己定義所需子集才符合 ISP（介面隔離）。
 
+**同原則也適用 handler 層**（M3c）：M3c 的 `AdminHandler` 接受 `scraperSvc` interface（4 個方法 ScrapeWiki / ScrapePrices / SyncTranslations / ListJobs）而非 concrete `*service.ScraperService`，讓 handler unit test 可以 mock service 不需起真實 DB。`*service.ScraperService` 自然滿足 interface、call site 零成本。把這條 ISP pattern 視為「跨層 mocking 的標準做法」：sqlc → service interface、service → handler interface。
+
 **`go get` 在 workspace 模式下不會更新 app 的 `go.mod`**（M3b）
 Go workspace（`go.work`）模式下執行 `go get github.com/foo/bar` 只更新 workspace-level 的 `go.sum`，**不會**自動把它寫進個別 app 的 `go.mod` require 區塊。結果是 IDE/`go build`（workspace mode）正常，但 `GOWORK=off go build`（CI / Docker）找不到這個 import 而失敗。加新外部 dep 時：手動編輯 `apps/<app>/go.mod` 的 `require` 區塊，再跑 `cd apps/<app> && go mod tidy` 補上 indirect deps 與 checksum。不要只依賴 `go get` 或 `go work sync`。
 
@@ -174,6 +176,31 @@ sqlc v1.31.0 對 `SELECT (numeric_col1 * numeric_col2)` 這類計算欄位型別
 **CORS preflight 要帶 `Access-Control-Request-Method` header 才會通**（M3b）
 標準 CORS preflight 必須帶 `Access-Control-Request-Method` header，`go-chi/cors` 才會回 200 + `Access-Control-Allow-Origin`。手動 curl 測試 OPTIONS 時別忘了加這個 header，否則會誤判 CORS 設定有問題。若想讓不帶此 header 的 OPTIONS 也回 200，需額外加 `r.MethodNotAllowed(...)` handler（見 `apps/ff14-marketwatch/cmd/api/main.go`）。
 
+**`defer` 內的 DB cleanup 必須用 `context.Background()` 而非 request ctx**（M3c）
+HTTP handler 內 `defer` 觸發時，request ctx 可能已經 cancel（client 斷線 / request timeout / handler return 後某些 framework 自動 cancel）。defer 若用該 ctx 做 DB cleanup 會 silent fail（返回 `context canceled` 錯誤、若被 `_ =` 吞掉就完全無痕跡）。M3c 的 `FinishScrapeJob` 踩到，造成 dangling `status="running"` row。
+正確 pattern：
+```go
+defer func() {
+    finCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+    defer cancel()
+    _ = q.FinishScrapeJob(finCtx, ...)
+}()
+```
+適用範圍：任何 defer 內的「最終一致性」操作（DB cleanup、檔案 flush、external API 通知等），凡是需要「即使 parent ctx 死了也要跑完」的清理動作。
+
+**`sql.Null*` 不能直接 JSON marshal、handler 需 DTO、test decode 也要對稱**（M3c）
+sqlc 生成的 model 用 `sql.NullInt32` / `sql.NullString` / `sql.NullTime` 表 nullable 欄位。直接 `json.Marshal(dbRow)` 會輸出 `{"Int32":42,"Valid":true}` 醜結構、不利於 client。
+解法 1（handler 輸出）：定義 DTO，nullable 用 pointer 表 JSON null：
+```go
+type scrapeJobDTO struct {
+    ID         int64   `json:"id"`
+    ItemsCount *int32  `json:"items_count"`
+    FinishedAt *string `json:"finished_at"`
+}
+func toDTO(j db.ScrapeJob) scrapeJobDTO { ... }
+```
+解法 2（integration test 反序列化要對稱，M3c PR #17 CI catch 到）：response 既然是 `*int32`，test `json.Decode` 不能用 `sql.NullInt32` 接（會炸 "cannot unmarshal number into Go struct field of type sql.NullInt32"）。在 test 內定義 inline anonymous struct 對應 DTO，避免從 handler package export 內部 type。
+
 ---
 
 ## 里程碑狀態
@@ -184,11 +211,13 @@ sqlc v1.31.0 對 `SELECT (numeric_col1 * numeric_col2)` 這類計算欄位型別
 | **M1** Universalis client | ✅ 完成（PR #2） | `packages/httpclient`、`internal/universalis` client、繁中服 worlds discovery |
 | **M2** Wiki scraper | ✅ 完成（PR #6） | `internal/wiki`：rendered HTML 解析（非 wikitext）、8 個職業子頁面、1962 物品。`packages/httpclient` 加 `DisableHTTP2` 繞 Cloudflare |
 | **M3a** DB + Storage | ✅ 完成（PR #10） | 3 表 + view goose migration（embedded）、sqlc query、`internal/translation` 雙來源 CSV pipeline（並行 errgroup）、5 個 debug endpoints、5 個 integration tests |
-| **M3b** HTTP + Service + Admin | 🔜 下一步 | chi router、service 層、查詢 API（`/items`、`/dashboard`、`/items/{id}/history`）、admin endpoints + bearer auth、移除 M1/M2/M3a debug endpoints |
+| **M3b** HTTP + Service | ✅ 完成（PR #14） | chi router、service 層、查詢 API（`/items`、`/dashboard`、`/items/{id}/history`） |
+| **M3c** Admin + Auth | ✅ 完成（PR #17） | bearer auth middleware、4 個 admin endpoints（scrape wiki/prices/translations + jobs）、移除 7 個 debug endpoints。defer 用 `context.Background()` 防 dangling job。**v1 backend 至此收口** |
 | **M4** Scheduler | 待辦 | cron、pg_try_advisory_lock、scrape_jobs |
 | **M5** 前端 | 待辦 | 三頁面、OpenAPI codegen |
 | **M6** 部署 | 待辦 | Dockerfile、fly.io、CI deploy |
 | **M7** Portfolio 加分 | 待辦 | ADR、integration test、README 架構圖 |
+| **M7a** ADRs | 🔜 下一步 | docs/adr/ 5-6 篇 ADR 凍結 v1 backend 設計決策（Go workspaces、PG、sqlc、chi、datamining CSV、revenue vs ROI） |
 
 ---
 
