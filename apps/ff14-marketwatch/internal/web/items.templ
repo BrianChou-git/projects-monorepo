@@ -1,0 +1,35 @@
+package web
+
+import "github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
+
+type ItemRow struct {
+	ID     int64
+	NameTc string
+	NameCn string
+	Level  int32
+	Job    string
+}
+
+templ Items(rows []ItemRow, nextCursor string, selectedJob string) {
+	@Layout("Items") {
+		<h1 class="text-2xl font-bold mb-4">籌備物品列表</h1>
+		<div class="mb-4">
+			<form hx-get="/items/table" hx-target="#items-table" hx-trigger="change">
+				<label class="text-sm font-medium text-gray-700 mr-2">職業篩選：</label>
+				<select name="job" class="border border-gray-300 rounded px-3 py-1 text-sm">
+					<option value="">全部職業</option>
+					for _, code := range craftingJobsOrdered {
+						if code == selectedJob {
+							<option value={ code } selected>{ wiki.JobLocalesByCode[code].NameTC }</option>
+						} else {
+							<option value={ code }>{ wiki.JobLocalesByCode[code].NameTC }</option>
+						}
+					}
+				</select>
+			</form>
+		</div>
+		<div id="items-table">
+			@ItemsTable(rows, nextCursor)
+		</div>
+	}
+}

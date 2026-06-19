@@ -1,0 +1,54 @@
+package web
+
+import "fmt"
+
+templ ItemsTable(rows []ItemRow, nextCursor string) {
+	<div id="items-table">
+		if len(rows) == 0 {
+			<div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-yellow-800">
+				沒有符合條件的物品。
+			</div>
+		} else {
+			<div class="overflow-x-auto">
+				<table class="min-w-full bg-white rounded shadow text-sm">
+					<thead class="bg-indigo-600 text-white">
+						<tr>
+							<th class="px-4 py-2 text-left">ID</th>
+							<th class="px-4 py-2 text-left">物品名稱</th>
+							<th class="px-4 py-2 text-left">職業</th>
+							<th class="px-4 py-2 text-left">等級</th>
+						</tr>
+					</thead>
+					<tbody>
+						for i, row := range rows {
+							<tr class={ rowClass(i) }>
+								<td class="px-4 py-2 text-gray-400">{ fmt.Sprintf("%d", row.ID) }</td>
+								<td class="px-4 py-2 font-medium">
+									if row.NameTc != "" {
+										{ row.NameTc }
+									} else {
+										{ row.NameCn }
+									}
+								</td>
+								<td class="px-4 py-2">{ row.Job }</td>
+								<td class="px-4 py-2">{ fmt.Sprintf("%d", row.Level) }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			if nextCursor != "" {
+				<div class="mt-4 text-center">
+					<button
+						hx-get={ "/items/table?cursor=" + nextCursor }
+						hx-target="#items-table"
+						hx-swap="outerHTML"
+						class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm"
+					>
+						下一頁
+					</button>
+				</div>
+			}
+		}
+	</div>
+}
