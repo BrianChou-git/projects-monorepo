@@ -88,7 +88,8 @@ func main() {
 	})
 	tf := translation.NewFetcher(thc)
 
-	scraperSvc := service.NewScraperService(queries, wc, uc, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL, universalis.DataCenterChocobo)
+	worlds := append([]string{universalis.DataCenterChocobo}, universalis.ChocoboWorlds...)
+	scraperSvc := service.NewScraperService(queries, wc, uc, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL, worlds)
 	adminH := handler.NewAdminHandler(scraperSvc)
 
 	r := chi.NewRouter()

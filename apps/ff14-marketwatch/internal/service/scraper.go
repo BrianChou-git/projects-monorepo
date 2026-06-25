@@ -32,17 +32,19 @@ type ScraperService struct {
 	transFetcher *translation.Fetcher
 	tcURL        string
 	enURL        string
-	targetWorld  string
+	targetWorlds []string // [0]=DC 聚合, [1..]=individual worlds
 }
 
-// NewScraperService constructs a ScraperService. targetWorld is the fixed
-// world-or-DC string used for all Universalis price lookups (v1: 陸行鳥).
+// NewScraperService constructs a ScraperService. targetWorlds is the list of
+// world-or-DC strings to scrape; index 0 must be the DC aggregate (陸行鳥)
+// so that the Dashboard query (which filters by DC) continues to work.
 func NewScraperService(
 	q *db.Queries,
 	wikiClient WikiScraper,
 	uniClient PriceFetcher,
 	transFetcher *translation.Fetcher,
-	tcURL, enURL, targetWorld string,
+	tcURL, enURL string,
+	targetWorlds []string,
 ) *ScraperService {
 	return &ScraperService{
 		q:            q,
@@ -51,7 +53,7 @@ func NewScraperService(
 		transFetcher: transFetcher,
 		tcURL:        tcURL,
 		enURL:        enURL,
-		targetWorld:  targetWorld,
+		targetWorlds: targetWorlds,
 	}
 }
 
@@ -114,14 +116,15 @@ func (s *ScraperService) ScrapeWiki(ctx context.Context) (*WikiScrapeResult, err
 
 type PriceScrapeResult struct {
 	JobID             int64
+	WorldsScraped     int
 	ItemsProcessed    int
 	SnapshotsInserted int
 	Duration          time.Duration
 }
 
-// ScrapePrices fetches current market data for every known item from Universalis,
-// scoped to the service's fixed targetWorld (v1: 陸行鳥 DC), and inserts a snapshot
-// row per resolved item.
+// ScrapePrices fetches current market data for every known item from Universalis
+// for each world in targetWorlds (DC aggregate first, then individual worlds),
+// and inserts one snapshot row per item per world.
 func (s *ScraperService) ScrapePrices(ctx context.Context) (*PriceScrapeResult, error) {
 	started := time.Now()
 	jobID, err := s.q.CreateScrapeJob(ctx, "universalis_prices")
@@ -156,38 +159,41 @@ func (s *ScraperService) ScrapePrices(ctx context.Context) (*PriceScrapeResult, 
 		itemIDs[i] = int(item.ID)
 	}
 
-	results, err := s.uniClient.FetchMulti(ctx, s.targetWorld, itemIDs)
-	if err != nil {
-		finalStatus, finalErrMsg = "failed", err.Error()
-		return nil, fmt.Errorf("universalis fetch: %w", err)
-	}
-
-	for itemID, resp := range results {
-		lastUpload := sql.NullTime{}
-		if resp.LastUploadTime > 0 {
-			lastUpload = sql.NullTime{Time: time.UnixMilli(resp.LastUploadTime), Valid: true}
-		}
-		if err := s.q.InsertMarketSnapshot(ctx, db.InsertMarketSnapshotParams{
-			ItemID:              int64(itemID),
-			WorldOrDc:           s.targetWorld,
-			MinPriceNq:          int32Null(int32(resp.MinPriceNQ)),
-			MinPriceHq:          int32Null(int32(resp.MinPriceHQ)),
-			CurrentAvgPrice:     stringNull(fmt.Sprintf("%.2f", resp.CurrentAveragePrice)),
-			RegularSaleVelocity: stringNull(fmt.Sprintf("%.4f", resp.RegularSaleVelocity)),
-			NqSaleVelocity:      stringNull(fmt.Sprintf("%.4f", resp.NqSaleVelocity)),
-			HqSaleVelocity:      stringNull(fmt.Sprintf("%.4f", resp.HqSaleVelocity)),
-			UnitsForSale:        int32Null(int32(resp.UnitsForSale)),
-			UnitsSold:           int32Null(int32(resp.UnitsSold)),
-			LastUploadTime:      lastUpload,
-		}); err != nil {
+	for _, world := range s.targetWorlds {
+		results, err := s.uniClient.FetchMulti(ctx, world, itemIDs)
+		if err != nil {
 			finalStatus, finalErrMsg = "failed", err.Error()
-			return nil, fmt.Errorf("insert market snapshot item %d: %w", itemID, err)
+			return nil, fmt.Errorf("universalis fetch world=%s: %w", world, err)
 		}
-		inserted++
+
+		for itemID, resp := range results {
+			lastUpload := sql.NullTime{}
+			if resp.LastUploadTime > 0 {
+				lastUpload = sql.NullTime{Time: time.UnixMilli(resp.LastUploadTime), Valid: true}
+			}
+			if err := s.q.InsertMarketSnapshot(ctx, db.InsertMarketSnapshotParams{
+				ItemID:              int64(itemID),
+				WorldOrDc:           world,
+				MinPriceNq:          int32Null(int32(resp.MinPriceNQ)),
+				MinPriceHq:          int32Null(int32(resp.MinPriceHQ)),
+				CurrentAvgPrice:     stringNull(fmt.Sprintf("%.2f", resp.CurrentAveragePrice)),
+				RegularSaleVelocity: stringNull(fmt.Sprintf("%.4f", resp.RegularSaleVelocity)),
+				NqSaleVelocity:      stringNull(fmt.Sprintf("%.4f", resp.NqSaleVelocity)),
+				HqSaleVelocity:      stringNull(fmt.Sprintf("%.4f", resp.HqSaleVelocity)),
+				UnitsForSale:        int32Null(int32(resp.UnitsForSale)),
+				UnitsSold:           int32Null(int32(resp.UnitsSold)),
+				LastUploadTime:      lastUpload,
+			}); err != nil {
+				finalStatus, finalErrMsg = "failed", err.Error()
+				return nil, fmt.Errorf("insert market snapshot item %d world=%s: %w", itemID, world, err)
+			}
+			inserted++
+		}
 	}
 
 	return &PriceScrapeResult{
 		JobID:             jobID,
+		WorldsScraped:     len(s.targetWorlds),
 		ItemsProcessed:    len(items),
 		SnapshotsInserted: inserted,
 		Duration:          time.Since(started),
