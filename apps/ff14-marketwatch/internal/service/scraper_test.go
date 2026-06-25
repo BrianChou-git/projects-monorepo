@@ -98,7 +98,7 @@ func TestScrapeWiki_Success(t *testing.T) {
 		{ItemID: 88101, NameZH: "測試木工品", Level: 50, Job: wiki.JobCRP, Category: wiki.CategoryCrafted},
 		{ItemID: 88102, NameZH: "測試鍛造品", Level: 60, Job: wiki.JobBSM, Category: wiki.CategoryCrafted},
 	}}
-	svc := NewScraperService(q, wikiC, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, wikiC, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	result, err := svc.ScrapeWiki(t.Context())
 	if err != nil {
@@ -134,7 +134,7 @@ func TestScrapeWiki_Success(t *testing.T) {
 func TestScrapeWiki_Failure_MarksJobFailed(t *testing.T) {
 	q := setupScraperTestDB(t)
 	wikiC := &fakeWikiScraper{err: errors.New("wiki unreachable")}
-	svc := NewScraperService(q, wikiC, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, wikiC, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	_, err := svc.ScrapeWiki(t.Context())
 	if err == nil {
@@ -166,7 +166,7 @@ func TestScrapePrices_Success(t *testing.T) {
 			RegularSaleVelocity: 5.5,
 		},
 	}}
-	svc := NewScraperService(q, nil, priceC, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, priceC, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	result, err := svc.ScrapePrices(t.Context())
 	if err != nil {
@@ -199,7 +199,7 @@ func TestScrapePrices_Success(t *testing.T) {
 func TestScrapePrices_Failure_MarksJobFailed(t *testing.T) {
 	q := setupScraperTestDB(t)
 	priceC := &fakePriceFetcher{err: errors.New("universalis 503")}
-	svc := NewScraperService(q, nil, priceC, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, priceC, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	_, err := svc.ScrapePrices(t.Context())
 	if err == nil {
@@ -240,7 +240,7 @@ func TestSyncTranslations_Success(t *testing.T) {
 	defer srv.Close()
 
 	fetcher := newTestTranslationFetcher()
-	svc := NewScraperService(q, nil, nil, fetcher, srv.URL+"/tc", srv.URL+"/en", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, nil, fetcher, srv.URL+"/tc", srv.URL+"/en", []string{universalis.DataCenterChocobo})
 
 	result, err := svc.SyncTranslations(t.Context())
 	if err != nil {
@@ -279,7 +279,7 @@ func TestSyncTranslations_Failure_MarksJobFailed(t *testing.T) {
 	defer srv.Close()
 
 	fetcher := newTestTranslationFetcher()
-	svc := NewScraperService(q, nil, nil, fetcher, srv.URL, srv.URL, universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, nil, fetcher, srv.URL, srv.URL, []string{universalis.DataCenterChocobo})
 
 	_, err := svc.SyncTranslations(t.Context())
 	if err == nil {
@@ -303,7 +303,7 @@ func TestListJobs_RespectsLimit(t *testing.T) {
 		}
 	}
 
-	svc := NewScraperService(q, nil, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 	jobs, err := svc.ListJobs(t.Context(), 2)
 	if err != nil {
 		t.Fatalf("ListJobs: %v", err)
