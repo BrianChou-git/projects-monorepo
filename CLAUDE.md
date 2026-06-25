@@ -164,8 +164,12 @@ func FetchAndSync(ctx context.Context, q ItemUpdater, ...) { ... }
 
 **同原則也適用 handler 層**（M3c）：M3c 的 `AdminHandler` 接受 `scraperSvc` interface（4 個方法 ScrapeWiki / ScrapePrices / SyncTranslations / ListJobs）而非 concrete `*service.ScraperService`，讓 handler unit test 可以 mock service 不需起真實 DB。`*service.ScraperService` 自然滿足 interface、call site 零成本。把這條 ISP pattern 視為「跨層 mocking 的標準做法」：sqlc → service interface、service → handler interface。
 
+**第三個應用：web handler 層**（M5a）：M5a 的 `WebHandler` 同樣只宣告子集 interface —— `dashboardGetter`（只 `Get`）與 `itemLister`（只 `List`）而非 concrete `*service.DashboardService` / `*service.ItemService`，smoke test 可注入 fake 不起 DB。M5b 再加 `itemDetailService`（`Get` + `History`）與 `jobLister`（`ListJobs`）。**規則定型**：每新增一層(sqlc → service → handler → web handler)都在「呼叫端」package 內宣告自己用到的最小 interface，不共用大 interface、不從被呼叫端 export。
+
 **`go get` 在 workspace 模式下不會更新 app 的 `go.mod`**（M3b）
 Go workspace（`go.work`）模式下執行 `go get github.com/foo/bar` 只更新 workspace-level 的 `go.sum`，**不會**自動把它寫進個別 app 的 `go.mod` require 區塊。結果是 IDE/`go build`（workspace mode）正常，但 `GOWORK=off go build`（CI / Docker）找不到這個 import 而失敗。加新外部 dep 時：手動編輯 `apps/<app>/go.mod` 的 `require` 區塊，再跑 `cd apps/<app> && go mod tidy` 補上 indirect deps 與 checksum。不要只依賴 `go get` 或 `go work sync`。
+
+> （M5a 補充）`github.com/a-h/templ` 是用 `go get` 引入的外部 dep，同樣踩這條：workspace mode 下 IDE / `go build` 正常，但 `GOWORK=off`（Docker / CI）會找不到。引入 templ（或任何前端相關 Go dep）後一律 `cd apps/ff14-marketwatch && go mod tidy` 再 push。
 
 **sqlc 對 NUMERIC 計算欄位的型別推斷不穩定**（M3b）
 sqlc v1.31.0 對 `SELECT (numeric_col1 * numeric_col2)` 這類計算欄位型別推斷不穩定，可能產生 `int32` 或 `interface{}`，導致 runtime 掃描 NUMERIC 值時失敗（M3b 的 `GetDashboardRevenue` 踩到）。處理策略：避免在 sqlc query 的 SELECT 中放複雜 NUMERIC 計算；改在 Go service 層計算，或把結果 `::float8` cast（sqlc 可正確推斷為 `float64`）。SQL 的 `ORDER BY` 仍可保留 NUMERIC 計算表達式（不需要 SELECT 它）。
@@ -200,6 +204,12 @@ type scrapeJobDTO struct {
 func toDTO(j db.ScrapeJob) scrapeJobDTO { ... }
 ```
 解法 2（integration test 反序列化要對稱，M3c PR #17 CI catch 到）：response 既然是 `*int32`，test `json.Decode` 不能用 `sql.NullInt32` 接（會炸 "cannot unmarshal number into Go struct field of type sql.NullInt32"）。在 test 內定義 inline anonymous struct 對應 DTO，避免從 handler package export 內部 type。
+
+**templ generated `*_templ.go` 要 commit、不要 gitignore**（M5a）
+`templ generate` 從 `.templ` 編出對應 `*_templ.go`，跟 sqlc generated code 同性質：**generated 但必須進 git**。理由：Docker / CI build 不跑 `templ generate`（不裝 templ CLI），直接 `go build` 讀 committed 的 `*_templ.go`；沒 commit 就 build 失敗找不到 `web.Dashboard` 之類的函式。工作流：改 `.templ` → `make templ-gen`（或 `templ generate`）→ `.templ` 與 `*_templ.go` **兩個都 `git add`**。**不要**把 `*_templ.go` 加進 `.gitignore`。同理 `internal/web/static/tailwind.css`（Tailwind 編譯產出）也要 commit。
+
+**Tailwind 用 standalone CLI binary、不要引入 npm / Node**（M5a）
+前端樣式用 Tailwind 的 standalone executable（`tailwindcss-windows-x64.exe`），不裝 npm、不加 `package.json`，維持「single Go binary、無 Node 依賴」的部署模型。`bin/tailwindcss.exe` 放本機、`bin/` 進 `.gitignore`（binary 太大不 commit）；**編譯產出的 `tailwind.css` 要 commit**（讓 Docker build 不需要 Tailwind binary）。standalone CLI 最新版已是 **Tailwind v4**，採 CSS-first config（`@import "tailwindcss"` 風格），與舊教學的 `tailwind.config.js` + `@tailwind base/components/utilities` 三段式不同；跟著 binary 版本走、別硬套 v3 寫法。改 style 後 `make tailwind-build` 重新產出再 commit。
 
 ---
 
