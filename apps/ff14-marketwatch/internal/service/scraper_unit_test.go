@@ -33,15 +33,19 @@ func TestNullHelpers(t *testing.T) {
 }
 
 func TestNewScraperService(t *testing.T) {
-	svc := NewScraperService(nil, nil, nil, nil, "tc-url", "en-url", "陸行鳥")
+	worlds := []string{"陸行鳥", "伊弗利特"}
+	svc := NewScraperService(nil, nil, nil, nil, "tc-url", "en-url", worlds)
 	if svc == nil {
 		t.Fatal("expected non-nil ScraperService")
 	}
 	if svc.tcURL != "tc-url" {
 		t.Errorf("tcURL = %q, want tc-url", svc.tcURL)
 	}
-	if svc.targetWorld != "陸行鳥" {
-		t.Errorf("targetWorld = %q, want 陸行鳥", svc.targetWorld)
+	if len(svc.targetWorlds) != 2 {
+		t.Fatalf("len(targetWorlds) = %d, want 2", len(svc.targetWorlds))
+	}
+	if svc.targetWorlds[0] != "陸行鳥" {
+		t.Errorf("targetWorlds[0] = %q, want 陸行鳥", svc.targetWorlds[0])
 	}
 }
 

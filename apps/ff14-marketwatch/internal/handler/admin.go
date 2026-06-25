@@ -77,7 +77,8 @@ func (h *AdminHandler) ScrapeWiki(w http.ResponseWriter, r *http.Request) {
 
 // ScrapePrices handles POST /api/v1/admin/scrape/prices.
 func (h *AdminHandler) ScrapePrices(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	// 9 worlds × ~20 batches × ~1s/batch ≈ 3 min; use 5 min for safety.
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 
 	result, err := h.scraper.ScrapePrices(ctx)

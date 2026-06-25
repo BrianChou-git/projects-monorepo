@@ -71,6 +71,17 @@ func (f *fakePriceFetcher) FetchMulti(ctx context.Context, worldOrDC string, ite
 	return f.resp, f.err
 }
 
+// recordingPriceFetcher records each worldOrDC argument passed to FetchMulti.
+type recordingPriceFetcher struct {
+	resp      map[int]*universalis.CurrentResponse
+	calledWith []string
+}
+
+func (f *recordingPriceFetcher) FetchMulti(ctx context.Context, worldOrDC string, itemIDs []int) (map[int]*universalis.CurrentResponse, error) {
+	f.calledWith = append(f.calledWith, worldOrDC)
+	return f.resp, nil
+}
+
 func newTestTranslationFetcher() *translation.Fetcher {
 	hc := httpclient.New(httpclient.Config{
 		UserAgent: "test/1.0",
@@ -98,7 +109,7 @@ func TestScrapeWiki_Success(t *testing.T) {
 		{ItemID: 88101, NameZH: "測試木工品", Level: 50, Job: wiki.JobCRP, Category: wiki.CategoryCrafted},
 		{ItemID: 88102, NameZH: "測試鍛造品", Level: 60, Job: wiki.JobBSM, Category: wiki.CategoryCrafted},
 	}}
-	svc := NewScraperService(q, wikiC, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, wikiC, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	result, err := svc.ScrapeWiki(t.Context())
 	if err != nil {
@@ -134,7 +145,7 @@ func TestScrapeWiki_Success(t *testing.T) {
 func TestScrapeWiki_Failure_MarksJobFailed(t *testing.T) {
 	q := setupScraperTestDB(t)
 	wikiC := &fakeWikiScraper{err: errors.New("wiki unreachable")}
-	svc := NewScraperService(q, wikiC, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, wikiC, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	_, err := svc.ScrapeWiki(t.Context())
 	if err == nil {
@@ -166,7 +177,7 @@ func TestScrapePrices_Success(t *testing.T) {
 			RegularSaleVelocity: 5.5,
 		},
 	}}
-	svc := NewScraperService(q, nil, priceC, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, priceC, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	result, err := svc.ScrapePrices(t.Context())
 	if err != nil {
@@ -199,7 +210,7 @@ func TestScrapePrices_Success(t *testing.T) {
 func TestScrapePrices_Failure_MarksJobFailed(t *testing.T) {
 	q := setupScraperTestDB(t)
 	priceC := &fakePriceFetcher{err: errors.New("universalis 503")}
-	svc := NewScraperService(q, nil, priceC, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, priceC, nil, "", "", []string{universalis.DataCenterChocobo})
 
 	_, err := svc.ScrapePrices(t.Context())
 	if err == nil {
@@ -240,7 +251,7 @@ func TestSyncTranslations_Success(t *testing.T) {
 	defer srv.Close()
 
 	fetcher := newTestTranslationFetcher()
-	svc := NewScraperService(q, nil, nil, fetcher, srv.URL+"/tc", srv.URL+"/en", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, nil, fetcher, srv.URL+"/tc", srv.URL+"/en", []string{universalis.DataCenterChocobo})
 
 	result, err := svc.SyncTranslations(t.Context())
 	if err != nil {
@@ -279,7 +290,7 @@ func TestSyncTranslations_Failure_MarksJobFailed(t *testing.T) {
 	defer srv.Close()
 
 	fetcher := newTestTranslationFetcher()
-	svc := NewScraperService(q, nil, nil, fetcher, srv.URL, srv.URL, universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, nil, fetcher, srv.URL, srv.URL, []string{universalis.DataCenterChocobo})
 
 	_, err := svc.SyncTranslations(t.Context())
 	if err == nil {
@@ -303,12 +314,82 @@ func TestListJobs_RespectsLimit(t *testing.T) {
 		}
 	}
 
-	svc := NewScraperService(q, nil, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := NewScraperService(q, nil, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 	jobs, err := svc.ListJobs(t.Context(), 2)
 	if err != nil {
 		t.Fatalf("ListJobs: %v", err)
 	}
 	if len(jobs) != 2 {
 		t.Errorf("len(jobs) = %d, want 2", len(jobs))
+	}
+}
+
+func TestScrapePrices_PerWorldSnapshots(t *testing.T) {
+	q := setupScraperTestDB(t)
+	if err := q.UpsertItem(t.Context(), db.UpsertItemParams{
+		ID: 88200, NameCn: "多世界測試品", Level: 1, Job: wiki.JobCRP, Category: wiki.CategoryCrafted,
+	}); err != nil {
+		t.Fatalf("seed item: %v", err)
+	}
+
+	allWorlds := append([]string{universalis.DataCenterChocobo}, universalis.ChocoboWorlds...)
+
+	priceC := &recordingPriceFetcher{
+		resp: map[int]*universalis.CurrentResponse{
+			88200: {MinPriceNQ: 500, RegularSaleVelocity: 2.0},
+		},
+	}
+	svc := NewScraperService(q, nil, priceC, nil, "", "", allWorlds)
+
+	result, err := svc.ScrapePrices(t.Context())
+	if err != nil {
+		t.Fatalf("ScrapePrices: %v", err)
+	}
+
+	// FetchMulti should have been called once per world (9 total).
+	if len(priceC.calledWith) != len(allWorlds) {
+		t.Errorf("FetchMulti called %d times, want %d", len(priceC.calledWith), len(allWorlds))
+	}
+	for i, w := range allWorlds {
+		if priceC.calledWith[i] != w {
+			t.Errorf("call[%d] world = %q, want %q", i, priceC.calledWith[i], w)
+		}
+	}
+
+	// DC aggregate must be first.
+	if priceC.calledWith[0] != universalis.DataCenterChocobo {
+		t.Errorf("first call world = %q, want DC %q", priceC.calledWith[0], universalis.DataCenterChocobo)
+	}
+
+	// One snapshot per world.
+	if result.SnapshotsInserted != len(allWorlds) {
+		t.Errorf("SnapshotsInserted = %d, want %d", result.SnapshotsInserted, len(allWorlds))
+	}
+	if result.WorldsScraped != len(allWorlds) {
+		t.Errorf("WorldsScraped = %d, want %d", result.WorldsScraped, len(allWorlds))
+	}
+
+	// Verify DC snapshot exists in DB.
+	latest, err := q.GetLatestMarketForItem(t.Context(), db.GetLatestMarketForItemParams{
+		ItemID:    88200,
+		WorldOrDc: universalis.DataCenterChocobo,
+	})
+	if err != nil {
+		t.Fatalf("get DC latest market: %v", err)
+	}
+	if !latest.MinPriceNq.Valid || latest.MinPriceNq.Int32 != 500 {
+		t.Errorf("DC min_price_nq = %v, want 500", latest.MinPriceNq)
+	}
+
+	// Verify one individual world snapshot exists.
+	latestWorld, err := q.GetLatestMarketForItem(t.Context(), db.GetLatestMarketForItemParams{
+		ItemID:    88200,
+		WorldOrDc: universalis.ChocoboWorlds[0],
+	})
+	if err != nil {
+		t.Fatalf("get world latest market: %v", err)
+	}
+	if !latestWorld.MinPriceNq.Valid || latestWorld.MinPriceNq.Int32 != 500 {
+		t.Errorf("world min_price_nq = %v, want 500", latestWorld.MinPriceNq)
 	}
 }

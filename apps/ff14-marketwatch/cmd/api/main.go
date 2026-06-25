@@ -88,7 +88,8 @@ func main() {
 	})
 	tf := translation.NewFetcher(thc)
 
-	scraperSvc := service.NewScraperService(queries, wc, uc, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL, universalis.DataCenterChocobo)
+	worlds := append([]string{universalis.DataCenterChocobo}, universalis.ChocoboWorlds...)
+	scraperSvc := service.NewScraperService(queries, wc, uc, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL, worlds)
 	adminH := handler.NewAdminHandler(scraperSvc)
 
 	r := chi.NewRouter()
@@ -96,7 +97,6 @@ func main() {
 	r.Use(chiMiddleware.RequestID)
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
-	r.Use(chiMiddleware.Timeout(60 * time.Second))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"http://localhost:3000", "http://localhost:5173"},
 		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},

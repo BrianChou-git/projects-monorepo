@@ -77,7 +77,7 @@ func authedRequest(method, url string) *http.Request {
 
 func TestAdminScrapeWiki_Unauthorized(t *testing.T) {
 	_, q := setupTestDB(t)
-	svc := service.NewScraperService(q, &fakeAdminWikiScraper{}, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, &fakeAdminWikiScraper{}, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -93,7 +93,7 @@ func TestAdminScrapeWiki_Unauthorized(t *testing.T) {
 
 func TestAdminScrapePrices_Unauthorized(t *testing.T) {
 	_, q := setupTestDB(t)
-	svc := service.NewScraperService(q, nil, &fakeAdminPriceFetcher{}, nil, "", "", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, nil, &fakeAdminPriceFetcher{}, nil, "", "", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -109,7 +109,7 @@ func TestAdminScrapePrices_Unauthorized(t *testing.T) {
 
 func TestAdminSyncTranslations_Unauthorized(t *testing.T) {
 	_, q := setupTestDB(t)
-	svc := service.NewScraperService(q, nil, nil, newAdminTestTranslationFetcher(), "http://example.invalid/tc", "http://example.invalid/en", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, nil, nil, newAdminTestTranslationFetcher(), "http://example.invalid/tc", "http://example.invalid/en", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -125,7 +125,7 @@ func TestAdminSyncTranslations_Unauthorized(t *testing.T) {
 
 func TestAdminListJobs_Unauthorized(t *testing.T) {
 	_, q := setupTestDB(t)
-	svc := service.NewScraperService(q, nil, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, nil, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -172,7 +172,7 @@ func TestAdminFlow_ScrapeThenSyncThenListJobs(t *testing.T) {
 	}))
 	defer csvSrv.Close()
 
-	svc := service.NewScraperService(q, wikiC, nil, newAdminTestTranslationFetcher(), csvSrv.URL+"/tc", csvSrv.URL+"/en", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, wikiC, nil, newAdminTestTranslationFetcher(), csvSrv.URL+"/tc", csvSrv.URL+"/en", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -270,7 +270,7 @@ func TestAdminScrapePrices_HappyPath(t *testing.T) {
 	priceC := &fakeAdminPriceFetcher{resp: map[int]*universalis.CurrentResponse{
 		88204: {MinPriceNQ: 321, MinPriceHQ: 654, RegularSaleVelocity: 2.5},
 	}}
-	svc := service.NewScraperService(q, nil, priceC, nil, "", "", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, nil, priceC, nil, "", "", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -307,7 +307,7 @@ func TestAdminScrapePrices_HappyPath(t *testing.T) {
 
 func TestAdminListJobs_InvalidLimit(t *testing.T) {
 	_, q := setupTestDB(t)
-	svc := service.NewScraperService(q, nil, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, nil, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
@@ -331,7 +331,7 @@ func TestAdminListJobs_RespectsLimit(t *testing.T) {
 		}
 	}
 
-	svc := service.NewScraperService(q, nil, nil, nil, "", "", universalis.DataCenterChocobo)
+	svc := service.NewScraperService(q, nil, nil, nil, "", "", []string{universalis.DataCenterChocobo})
 	srv := httptest.NewServer(buildAdminTestRouter(t, svc))
 	defer srv.Close()
 
