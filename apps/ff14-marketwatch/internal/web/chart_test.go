@@ -112,9 +112,9 @@ func TestBuildPriceChart_NullPointsFiltered(t *testing.T) {
 	// Mix of valid and null snapshots; only valid ones count.
 	snaps := []db.MarketSnapshot{
 		makeSnap(500, 5),
-		makeSnap(-1, 4),  // null — skip
+		makeSnap(-1, 4), // null — skip
 		makeSnap(1500, 3),
-		makeSnap(-1, 2),  // null — skip
+		makeSnap(-1, 2), // null — skip
 		makeSnap(1000, 1),
 	}
 	cv := buildPriceChart(snaps)

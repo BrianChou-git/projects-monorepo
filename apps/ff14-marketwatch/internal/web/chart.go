@@ -9,14 +9,14 @@ import (
 )
 
 const (
-	chartW       = 600
-	chartH       = 200
-	chartPadL    = 48 // left padding for Y-axis labels
-	chartPadR    = 8
-	chartPadT    = 8
-	chartPadB    = 24 // bottom padding for X-axis labels
-	chartInnerW  = chartW - chartPadL - chartPadR
-	chartInnerH  = chartH - chartPadT - chartPadB
+	chartW      = 600
+	chartH      = 200
+	chartPadL   = 48 // left padding for Y-axis labels
+	chartPadR   = 8
+	chartPadT   = 8
+	chartPadB   = 24 // bottom padding for X-axis labels
+	chartInnerW = chartW - chartPadL - chartPadR
+	chartInnerH = chartH - chartPadT - chartPadB
 )
 
 // ChartPoint is a single SVG coordinate (SVG space, y-down).
