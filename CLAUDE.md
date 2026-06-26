@@ -180,6 +180,9 @@ sqlc v1.31.0 對 `SELECT (numeric_col1 * numeric_col2)` 這類計算欄位型別
 **CORS preflight 要帶 `Access-Control-Request-Method` header 才會通**（M3b）
 標準 CORS preflight 必須帶 `Access-Control-Request-Method` header，`go-chi/cors` 才會回 200 + `Access-Control-Allow-Origin`。手動 curl 測試 OPTIONS 時別忘了加這個 header，否則會誤判 CORS 設定有問題。若想讓不帶此 header 的 OPTIONS 也回 200，需額外加 `r.MethodNotAllowed(...)` handler（見 `apps/ff14-marketwatch/cmd/api/main.go`）。
 
+**`chiMiddleware.Timeout` 巢狀只能縮短、不能延長 deadline**（M5b.0）
+`go-chi/chi/v5` 的 `middleware.Timeout(d)` 是用 `context.WithTimeout(r.Context(), d)` 包 request ctx。當全局 `r.Use(Timeout(60s))` 與 sub-router 的 `r.Use(Timeout(5m))` 巢狀時，內層 child context 的 deadline 取「parent 與自己之中較早者」（`context.WithTimeout` 語意），所以**外層 60s 永遠先到、sub-router 的 5min 完全無效**。M5b.0 的 per-world scrape ~289s 因此被全局 60s cancel、回 `context deadline exceeded`。解法：移除全局 `Timeout` middleware，改用 per-handler `context.WithTimeout`（各 route 自訂 10s~5min，見 `internal/handler/*.go` 與 admin sub-router）；或只在需要短逾時的 route group 套 `Timeout`，**不要套全局**。教訓一句話：middleware 的 timeout 是「上限收斂」不是「就近覆蓋」，inner 永遠無法放寬 outer 設的 deadline。
+
 **`defer` 內的 DB cleanup 必須用 `context.Background()` 而非 request ctx**（M3c）
 HTTP handler 內 `defer` 觸發時，request ctx 可能已經 cancel（client 斷線 / request timeout / handler return 後某些 framework 自動 cancel）。defer 若用該 ctx 做 DB cleanup 會 silent fail（返回 `context canceled` 錯誤、若被 `_ =` 吞掉就完全無痕跡）。M3c 的 `FinishScrapeJob` 踩到，造成 dangling `status="running"` row。
 正確 pattern：
