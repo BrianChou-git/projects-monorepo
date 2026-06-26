@@ -126,57 +126,57 @@ templ MarketPanel(market MarketView, chart ChartView) {
 				</dl>
 				<p class="text-xs text-gray-400 mt-3">資料抓取時間：{ market.FetchedAt }</p>
 			</div>
-			<!-- Price chart -->
-			<div class="bg-white rounded-lg shadow p-6">
-				<h2 class="text-lg font-semibold mb-4">7 天最低 NQ 價格走勢</h2>
-				if !chart.HasData {
-					<p class="text-gray-400 text-sm">資料不足，無法繪製走勢（需要至少 2 筆歷史記錄）</p>
-				} else {
-					<svg
-						viewBox={ fmt.Sprintf("0 0 %d %d", chart.ViewBoxW, chart.ViewBoxH) }
-						width="100%"
-						class="block"
-					>
-						<!-- Y-axis labels -->
-						<text x="4" y="20" font-size="10" fill="#6b7280">{ chart.YMaxLbl }</text>
-						<text x="4" y={ fmt.Sprintf("%d", chart.ViewBoxH-chartPadB+10) } font-size="10" fill="#6b7280">{ chart.YMinLbl }</text>
-						<!-- X-axis labels -->
-						<text x={ fmt.Sprintf("%d", chartPadL) } y={ fmt.Sprintf("%d", chart.ViewBoxH-6) } font-size="10" fill="#6b7280">{ chart.XStart }</text>
-						<text x={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR-24) } y={ fmt.Sprintf("%d", chart.ViewBoxH-6) } font-size="10" fill="#6b7280">{ chart.XEnd }</text>
-						<!-- Grid lines -->
-						<line
-							x1={ fmt.Sprintf("%d", chartPadL) }
-							y1={ fmt.Sprintf("%d", chartPadT) }
-							x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
-							y2={ fmt.Sprintf("%d", chartPadT) }
-							stroke="#e5e7eb" stroke-width="1"
-						/>
-						<line
-							x1={ fmt.Sprintf("%d", chartPadL) }
-							y1={ fmt.Sprintf("%d", chartPadT+chartInnerH/2) }
-							x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
-							y2={ fmt.Sprintf("%d", chartPadT+chartInnerH/2) }
-							stroke="#e5e7eb" stroke-width="1"
-						/>
-						<line
-							x1={ fmt.Sprintf("%d", chartPadL) }
-							y1={ fmt.Sprintf("%d", chartPadT+chartInnerH) }
-							x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
-							y2={ fmt.Sprintf("%d", chartPadT+chartInnerH) }
-							stroke="#e5e7eb" stroke-width="1"
-						/>
-						<!-- Price line -->
-						<polyline
-							points={ chart.Polyline }
-							fill="none"
-							stroke="#4f46e5"
-							stroke-width="2"
-							stroke-linejoin="round"
-							stroke-linecap="round"
-						/>
-					</svg>
-				}
-			</div>
 		}
+		<!-- Price chart: always shown, even when latest market is absent -->
+		<div class="bg-white rounded-lg shadow p-6">
+			<h2 class="text-lg font-semibold mb-4">7 天最低 NQ 價格走勢</h2>
+			if !chart.HasData {
+				<p class="text-gray-400 text-sm">資料不足，無法繪製走勢（需要至少 2 筆歷史記錄）</p>
+			} else {
+				<svg
+					viewBox={ fmt.Sprintf("0 0 %d %d", chart.ViewBoxW, chart.ViewBoxH) }
+					width="100%"
+					class="block"
+				>
+					<!-- Y-axis labels -->
+					<text x="4" y="20" font-size="10" fill="#6b7280">{ chart.YMaxLbl }</text>
+					<text x="4" y={ fmt.Sprintf("%d", chart.ViewBoxH-chartPadB+10) } font-size="10" fill="#6b7280">{ chart.YMinLbl }</text>
+					<!-- X-axis labels -->
+					<text x={ fmt.Sprintf("%d", chartPadL) } y={ fmt.Sprintf("%d", chart.ViewBoxH-6) } font-size="10" fill="#6b7280">{ chart.XStart }</text>
+					<text x={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR-24) } y={ fmt.Sprintf("%d", chart.ViewBoxH-6) } font-size="10" fill="#6b7280">{ chart.XEnd }</text>
+					<!-- Grid lines -->
+					<line
+						x1={ fmt.Sprintf("%d", chartPadL) }
+						y1={ fmt.Sprintf("%d", chartPadT) }
+						x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
+						y2={ fmt.Sprintf("%d", chartPadT) }
+						stroke="#e5e7eb" stroke-width="1"
+					/>
+					<line
+						x1={ fmt.Sprintf("%d", chartPadL) }
+						y1={ fmt.Sprintf("%d", chartPadT+chartInnerH/2) }
+						x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
+						y2={ fmt.Sprintf("%d", chartPadT+chartInnerH/2) }
+						stroke="#e5e7eb" stroke-width="1"
+					/>
+					<line
+						x1={ fmt.Sprintf("%d", chartPadL) }
+						y1={ fmt.Sprintf("%d", chartPadT+chartInnerH) }
+						x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
+						y2={ fmt.Sprintf("%d", chartPadT+chartInnerH) }
+						stroke="#e5e7eb" stroke-width="1"
+					/>
+					<!-- Price line -->
+					<polyline
+						points={ chart.Polyline }
+						fill="none"
+						stroke="#4f46e5"
+						stroke-width="2"
+						stroke-linejoin="round"
+						stroke-linecap="round"
+					/>
+				</svg>
+			}
+		</div>
 	</div>
 }
