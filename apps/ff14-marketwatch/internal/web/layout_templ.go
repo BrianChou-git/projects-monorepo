@@ -42,7 +42,7 @@ func Layout(title string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " — FF14 Market Watch</title><link rel=\"stylesheet\" href=\"/static/tailwind.css\"><script src=\"/static/htmx.min.js\"></script></head><body class=\"bg-gray-50 text-gray-900 min-h-screen\"><nav class=\"bg-indigo-700 text-white shadow\"><div class=\"max-w-7xl mx-auto px-4 py-3 flex items-center gap-6\"><span class=\"font-bold text-lg\">FF14 Market Watch</span> <a href=\"/\" class=\"hover:text-indigo-200\">Dashboard</a> <a href=\"/items\" class=\"hover:text-indigo-200\">Items</a></div></nav><main class=\"max-w-7xl mx-auto px-4 py-6\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " — FF14 Market Watch</title><link rel=\"stylesheet\" href=\"/static/tailwind.css\"><script src=\"/static/htmx.min.js\"></script></head><body class=\"bg-gray-50 text-gray-900 min-h-screen\"><nav class=\"bg-indigo-700 text-white shadow\"><div class=\"max-w-7xl mx-auto px-4 py-3 flex items-center gap-6\"><span class=\"font-bold text-lg\">FF14 Market Watch</span> <a href=\"/\" class=\"hover:text-indigo-200\">Dashboard</a> <a href=\"/items\" class=\"hover:text-indigo-200\">Items</a> <a href=\"/admin\" class=\"hover:text-indigo-200\">Admin</a></div></nav><main class=\"max-w-7xl mx-auto px-4 py-6\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

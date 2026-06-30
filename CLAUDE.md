@@ -214,6 +214,35 @@ func toDTO(j db.ScrapeJob) scrapeJobDTO { ... }
 **Tailwind 用 standalone CLI binary、不要引入 npm / Node**（M5a）
 前端樣式用 Tailwind 的 standalone executable（`tailwindcss-windows-x64.exe`），不裝 npm、不加 `package.json`，維持「single Go binary、無 Node 依賴」的部署模型。`bin/tailwindcss.exe` 放本機、`bin/` 進 `.gitignore`（binary 太大不 commit）；**編譯產出的 `tailwind.css` 要 commit**（讓 Docker build 不需要 Tailwind binary）。standalone CLI 最新版已是 **Tailwind v4**，採 CSS-first config（`@import "tailwindcss"` 風格），與舊教學的 `tailwind.config.js` + `@tailwind base/components/utilities` 三段式不同；跟著 binary 版本走、別硬套 v3 寫法。改 style 後 `make tailwind-build` 重新產出再 commit。
 
+**新增 `.templ` 後若用了新 Tailwind class，必須重跑 `make tailwind-build` 並 commit `tailwind.css`**（M5b）
+Tailwind standalone 用 content scan 決定要輸出哪些 class；初次 build 只掃當時存在的 `.templ`，之後新增的 template 用到的新 class 不會自動進 CSS。M5b 新增 `admin.templ` 用了 `bg-purple-600`、`bg-green-600`、`bg-blue-600`，沒重建 CSS 導致按鈕無色（只能反白才看到文字）。觸發時機：**每次新增或改 `.templ` 並用到以前沒出現過的 Tailwind class 時**，一律重跑 `./bin/tailwindcss.exe -i ... -o ... --minify` 並 `git add tailwind.css`。
+
+**`go:embed` 在 compile time 嵌入、build cache 可能帶舊版靜態檔**（M5b）
+`//go:embed static/*` 是 compile-time 嵌入，binary 帶的是 build 當下的檔案版本。更新 `tailwind.css` 後若只重啟舊 binary（或 `go build` 從 cache 讀），server 仍回舊版 CSS。確認方法：`curl http://localhost:8081/static/tailwind.css | wc -c` 看 size 是否與磁碟一致。若不一致，用 `go build -a`（強制略過 cache）重建，或確認 `go build` 的 working directory 正確。Windows 下特別注意：Bash tool 的 `cd` 不跨 command 保留，應改用 PowerShell（`Set-Location` 後同一 session 執行 `go build`）。
+
+**`hx-headers` 在 templ 裡需用 HTML entity escape 引號**（M5b）
+htmx 的 `hx-headers='js:{"Authorization":"Bearer "+...}'` 在 `.templ` 檔中若直接寫雙引號，templ 會當 attribute value 結束而截斷。解法：將內層引號改成 HTML entity `&quot;`：
+```html
+hx-headers="js:{&quot;Authorization&quot;:&quot;Bearer &quot;+(localStorage.getItem(&quot;adminToken&quot;)||&quot;&quot;)}"
+```
+這讓 htmx 在 client 端正確 eval JS expression 並帶入 Bearer token。
+
+**第四個 ISP 應用：web handler 的 `itemDetailService` / `jobLister`**（M5b）
+延續 M3a/M3c/M5a 的 interface 隔離模式（sqlc→service→admin handler→web handler），M5b 在 `internal/web/handlers.go` 新增兩個小 interface：
+```go
+type itemDetailService interface {
+    Get(ctx context.Context, id int64, world string) (*service.ItemDetail, error)
+    History(ctx context.Context, id int64, world string, days int32) (*service.ItemHistory, error)
+}
+type jobLister interface {
+    ListJobs(ctx context.Context, limit int32) ([]db.ScrapeJob, error)
+}
+```
+`*service.ItemService` 與 `*service.ScraperService` 自然滿足、smoke test 注入 fake 不起 DB。**規則定型（第 4 次確認）**：每新增一層都在「呼叫端」package 內宣告自己用到的最小 interface，不共用大 interface、不從被呼叫端 export。
+
+**Server-side SVG chart：`buildPriceChart` 純函式 + `ChartView` struct**（M5b）
+`internal/web/chart.go` 的 `buildPriceChart([]db.MarketSnapshot) ChartView` 負責所有數學（座標映射、y 軸翻轉、index 等距 x、flat line 防除零），templ 只做字串插值進 `<polyline points={...}>`。邊界規則：過濾 null `min_price_nq` 後 < 2 點 → `HasData=false`，template 顯示「資料不足」而非破圖；所有值相同時 y 取 viewBox 中線。SVG chart 放在 `MarketPanel` 的 `HasData` 條件**外**（chart 用 history 資料，不依賴 latest_market，無論市場快照是否存在都應顯示走勢容器）。
+
 ---
 
 ## 里程碑狀態
@@ -226,8 +255,9 @@ func toDTO(j db.ScrapeJob) scrapeJobDTO { ... }
 | **M3a** DB + Storage | ✅ 完成（PR #10） | 3 表 + view goose migration（embedded）、sqlc query、`internal/translation` 雙來源 CSV pipeline（並行 errgroup）、5 個 debug endpoints、5 個 integration tests |
 | **M3b** HTTP + Service | ✅ 完成（PR #14） | chi router、service 層、查詢 API（`/items`、`/dashboard`、`/items/{id}/history`） |
 | **M3c** Admin + Auth | ✅ 完成（PR #17） | bearer auth middleware、4 個 admin endpoints（scrape wiki/prices/translations + jobs）、移除 7 個 debug endpoints。defer 用 `context.Background()` 防 dangling job。**v1 backend 至此收口** |
+| **M5a** 前端 Dashboard + Items | ✅ 完成（PR #21） | htmx + templ + Tailwind v4、Dashboard revenue 排行榜、Items 列表 + filter + cursor pagination |
+| **M5b** 前端 Item 詳情 + Admin | ✅ 完成（PR #26） | `/items/{id}` world 選擇器 + server-side SVG chart、`/admin` token + scrape 按鈕 + jobs 表 |
 | **M4** Scheduler | 待辦 | cron、pg_try_advisory_lock、scrape_jobs |
-| **M5** 前端 | 待辦 | 三頁面、OpenAPI codegen |
 | **M6** 部署 | 待辦 | Dockerfile、fly.io、CI deploy |
 | **M7** Portfolio 加分 | 待辦 | ADR、integration test、README 架構圖 |
 

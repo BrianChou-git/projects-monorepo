@@ -8,9 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/apperrors"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/service"
+	"github.com/go-chi/chi/v5"
 )
 
 // -- mock service implementations --
@@ -33,10 +36,36 @@ func (m *mockItemSvc) List(_ context.Context, _ service.ListParams) (*service.Li
 	return m.result, m.err
 }
 
+type mockItemDetailSvc struct {
+	detail  *service.ItemDetail
+	history *service.ItemHistory
+	getErr  error
+	histErr error
+}
+
+func (m *mockItemDetailSvc) Get(_ context.Context, _ int64, _ string) (*service.ItemDetail, error) {
+	return m.detail, m.getErr
+}
+
+func (m *mockItemDetailSvc) History(_ context.Context, _ int64, _ string, _ int32) (*service.ItemHistory, error) {
+	return m.history, m.histErr
+}
+
+type mockJobLister struct {
+	jobs []db.ScrapeJob
+	err  error
+}
+
+func (m *mockJobLister) ListJobs(_ context.Context, _ int32) ([]db.ScrapeJob, error) {
+	return m.jobs, m.err
+}
+
 func newTestWebHandler(dashItems []service.DashboardItem, itemResult *service.ListResult) *WebHandler {
 	return &WebHandler{
-		dashboard: &mockDashSvc{items: dashItems},
-		items:     &mockItemSvc{result: itemResult},
+		dashboard:  &mockDashSvc{items: dashItems},
+		items:      &mockItemSvc{result: itemResult},
+		itemDetail: &mockItemDetailSvc{detail: &service.ItemDetail{Item: db.Item{}}, history: &service.ItemHistory{}},
+		jobs:       &mockJobLister{},
 	}
 }
 
@@ -233,6 +262,126 @@ func TestLayoutComponent_TitleAndStaticAssets(t *testing.T) {
 	}
 	if !strings.Contains(body, "/static/htmx.min.js") {
 		t.Errorf("layout should reference htmx.min.js")
+	}
+}
+
+// -- M5b smoke tests: item detail + admin --
+
+func newItemDetailRequest(id string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/items/"+id, nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", id)
+	return r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
+}
+
+func TestItemDetailHTML_200_ContainsNameAndSVG(t *testing.T) {
+	detail := &service.ItemDetail{
+		Item: db.Item{
+			ID:     123,
+			NameCn: "測試物品CN",
+			NameTc: sql.NullString{String: "測試物品TC", Valid: true},
+			NameEn: sql.NullString{String: "Test Item", Valid: true},
+			Job:    "CRP",
+			Level:  90,
+		},
+	}
+	snaps := []db.MarketSnapshot{
+		makeSnap(1000, 3),
+		makeSnap(1200, 2),
+		makeSnap(1100, 1),
+	}
+	h := &WebHandler{
+		dashboard:  &mockDashSvc{},
+		items:      &mockItemSvc{result: &service.ListResult{}},
+		itemDetail: &mockItemDetailSvc{detail: detail, history: &service.ItemHistory{Snapshots: snaps}},
+		jobs:       &mockJobLister{},
+	}
+	req := newItemDetailRequest("123")
+	rec := httptest.NewRecorder()
+	h.ItemDetailHTML(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "測試物品TC") {
+		t.Errorf("body should contain TC name")
+	}
+	if !strings.Contains(body, "<svg") {
+		t.Errorf("body should contain SVG chart")
+	}
+	if !strings.Contains(body, "<html") {
+		t.Errorf("expected full HTML page")
+	}
+}
+
+func TestItemDetailHTML_NotFound_Returns404(t *testing.T) {
+	h := &WebHandler{
+		dashboard:  &mockDashSvc{},
+		items:      &mockItemSvc{result: &service.ListResult{}},
+		itemDetail: &mockItemDetailSvc{getErr: apperrors.ErrNotFound},
+		jobs:       &mockJobLister{},
+	}
+	req := newItemDetailRequest("999")
+	rec := httptest.NewRecorder()
+	h.ItemDetailHTML(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
+	}
+}
+
+func TestAdminHTML_200_ContainsTokenInputAndButtons(t *testing.T) {
+	h := &WebHandler{
+		dashboard:  &mockDashSvc{},
+		items:      &mockItemSvc{result: &service.ListResult{}},
+		itemDetail: &mockItemDetailSvc{detail: &service.ItemDetail{Item: db.Item{}}, history: &service.ItemHistory{}},
+		jobs:       &mockJobLister{},
+	}
+	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+	rec := httptest.NewRecorder()
+	h.AdminHTML(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Admin") {
+		t.Errorf("body should contain 'Admin'")
+	}
+	if !strings.Contains(body, "admin-token") {
+		t.Errorf("body should contain token input")
+	}
+	if !strings.Contains(body, "Scrape Wiki") {
+		t.Errorf("body should contain Scrape Wiki button")
+	}
+}
+
+func TestAdminJobsTableHTML_200_IsPartialWithRows(t *testing.T) {
+	now := time.Now()
+	jobs := []db.ScrapeJob{
+		{ID: 1, JobType: "scrape_wiki", Status: "done", StartedAt: now},
+		{ID: 2, JobType: "scrape_prices", Status: "running", StartedAt: now},
+	}
+	h := &WebHandler{
+		dashboard:  &mockDashSvc{},
+		items:      &mockItemSvc{result: &service.ListResult{}},
+		itemDetail: &mockItemDetailSvc{detail: &service.ItemDetail{Item: db.Item{}}, history: &service.ItemHistory{}},
+		jobs:       &mockJobLister{jobs: jobs},
+	}
+	req := httptest.NewRequest(http.MethodGet, "/admin/jobs-table", nil)
+	rec := httptest.NewRecorder()
+	h.AdminJobsTableHTML(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "<html") {
+		t.Errorf("jobs-table partial must not contain <html>")
+	}
+	if !strings.Contains(body, "scrape_wiki") {
+		t.Errorf("body should contain job type")
 	}
 }
 

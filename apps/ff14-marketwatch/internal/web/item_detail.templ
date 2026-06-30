@@ -1,0 +1,182 @@
+package web
+
+import "fmt"
+
+// ItemDetailView holds display-ready data for the item detail page.
+type ItemDetailView struct {
+	ID       int64
+	NameTc   string
+	NameCn   string
+	NameEn   string
+	Level    int32
+	Job      string
+	JobName  string
+	Category string
+	Market   MarketView
+}
+
+// MarketView holds display-ready market data for the market panel.
+type MarketView struct {
+	HasData         bool
+	World           string
+	MinPriceNQ      string
+	MinPriceHQ      string
+	CurrentAvgPrice string
+	SaleVelocity    string
+	UnitsForSale    string
+	LastUpload      string
+	FetchedAt       string
+	Stale           bool
+}
+
+templ ItemDetail(view ItemDetailView, chart ChartView, worlds []string, selectedWorld string) {
+	@Layout(view.NameTc) {
+		<div class="mb-4">
+			<a href="/items" class="text-indigo-600 hover:underline text-sm">← 返回物品列表</a>
+		</div>
+		<!-- Item header -->
+		<div class="bg-white rounded-lg shadow p-6 mb-6">
+			<h1 class="text-2xl font-bold text-gray-900 mb-1">{ view.NameTc }</h1>
+			<p class="text-gray-500 text-sm mb-3">{ view.NameCn } · { view.NameEn }</p>
+			<div class="flex flex-wrap gap-3 text-sm">
+				<span class="bg-indigo-100 text-indigo-800 px-2 py-1 rounded">Lv { fmt.Sprintf("%d", view.Level) }</span>
+				<span class="bg-purple-100 text-purple-800 px-2 py-1 rounded">{ view.JobName }</span>
+				<span class="bg-gray-100 text-gray-700 px-2 py-1 rounded">{ view.Category }</span>
+			</div>
+		</div>
+		<!-- World selector -->
+		<div class="mb-4">
+			<label class="text-sm font-medium text-gray-700 mr-2">伺服器</label>
+			<select
+				name="world"
+				hx-get={ fmt.Sprintf("/items/%d/market", view.ID) }
+				hx-target="#market-panel"
+				hx-swap="outerHTML"
+				hx-include="[name='world']"
+				class="border border-gray-300 rounded px-3 py-1.5 text-sm"
+			>
+				for _, wd := range worlds {
+					if wd == selectedWorld {
+						<option value={ wd } selected>
+							if wd == "陸行鳥" {
+								陸行鳥（DC 聚合）
+							} else {
+								{ wd }
+							}
+						</option>
+					} else {
+						<option value={ wd }>
+							if wd == "陸行鳥" {
+								陸行鳥（DC 聚合）
+							} else {
+								{ wd }
+							}
+						</option>
+					}
+				}
+			</select>
+		</div>
+		<!-- Market panel (htmx target) -->
+		@MarketPanel(view.Market, chart)
+	}
+}
+
+templ MarketPanel(market MarketView, chart ChartView) {
+	<div id="market-panel" class="space-y-6">
+		if !market.HasData {
+			<div class="bg-white rounded-lg shadow p-6 text-gray-500 text-sm">
+				此伺服器尚無市場資料（可能是冷門 world 或尚未抓取）
+			</div>
+		} else {
+			<!-- Market numbers -->
+			<div class="bg-white rounded-lg shadow p-6">
+				<div class="flex items-center justify-between mb-4">
+					<h2 class="text-lg font-semibold">{ market.World } 市場資料</h2>
+					if market.Stale {
+						<span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded">資料可能過時（&gt;2h）</span>
+					} else {
+						<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">資料新鮮</span>
+					}
+				</div>
+				<dl class="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+					<div>
+						<dt class="text-gray-500">最低 NQ 售價</dt>
+						<dd class="font-semibold text-gray-900">{ market.MinPriceNQ }</dd>
+					</div>
+					<div>
+						<dt class="text-gray-500">最低 HQ 售價</dt>
+						<dd class="font-semibold text-gray-900">{ market.MinPriceHQ }</dd>
+					</div>
+					<div>
+						<dt class="text-gray-500">目前均價</dt>
+						<dd class="font-semibold text-gray-900">{ market.CurrentAvgPrice }</dd>
+					</div>
+					<div>
+						<dt class="text-gray-500">日均銷量</dt>
+						<dd class="font-semibold text-gray-900">{ market.SaleVelocity }</dd>
+					</div>
+					<div>
+						<dt class="text-gray-500">上架數量</dt>
+						<dd class="font-semibold text-gray-900">{ market.UnitsForSale }</dd>
+					</div>
+					<div>
+						<dt class="text-gray-500">最後更新</dt>
+						<dd class="font-semibold text-gray-900">{ market.LastUpload }</dd>
+					</div>
+				</dl>
+				<p class="text-xs text-gray-400 mt-3">資料抓取時間：{ market.FetchedAt }</p>
+			</div>
+		}
+		<!-- Price chart: always shown, even when latest market is absent -->
+		<div class="bg-white rounded-lg shadow p-6">
+			<h2 class="text-lg font-semibold mb-4">7 天最低 NQ 價格走勢</h2>
+			if !chart.HasData {
+				<p class="text-gray-400 text-sm">資料不足，無法繪製走勢（需要至少 2 筆歷史記錄）</p>
+			} else {
+				<svg
+					viewBox={ fmt.Sprintf("0 0 %d %d", chart.ViewBoxW, chart.ViewBoxH) }
+					width="100%"
+					class="block"
+				>
+					<!-- Y-axis labels -->
+					<text x="4" y="20" font-size="10" fill="#6b7280">{ chart.YMaxLbl }</text>
+					<text x="4" y={ fmt.Sprintf("%d", chart.ViewBoxH-chartPadB+10) } font-size="10" fill="#6b7280">{ chart.YMinLbl }</text>
+					<!-- X-axis labels -->
+					<text x={ fmt.Sprintf("%d", chartPadL) } y={ fmt.Sprintf("%d", chart.ViewBoxH-6) } font-size="10" fill="#6b7280">{ chart.XStart }</text>
+					<text x={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR-24) } y={ fmt.Sprintf("%d", chart.ViewBoxH-6) } font-size="10" fill="#6b7280">{ chart.XEnd }</text>
+					<!-- Grid lines -->
+					<line
+						x1={ fmt.Sprintf("%d", chartPadL) }
+						y1={ fmt.Sprintf("%d", chartPadT) }
+						x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
+						y2={ fmt.Sprintf("%d", chartPadT) }
+						stroke="#e5e7eb" stroke-width="1"
+					/>
+					<line
+						x1={ fmt.Sprintf("%d", chartPadL) }
+						y1={ fmt.Sprintf("%d", chartPadT+chartInnerH/2) }
+						x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
+						y2={ fmt.Sprintf("%d", chartPadT+chartInnerH/2) }
+						stroke="#e5e7eb" stroke-width="1"
+					/>
+					<line
+						x1={ fmt.Sprintf("%d", chartPadL) }
+						y1={ fmt.Sprintf("%d", chartPadT+chartInnerH) }
+						x2={ fmt.Sprintf("%d", chart.ViewBoxW-chartPadR) }
+						y2={ fmt.Sprintf("%d", chartPadT+chartInnerH) }
+						stroke="#e5e7eb" stroke-width="1"
+					/>
+					<!-- Price line -->
+					<polyline
+						points={ chart.Polyline }
+						fill="none"
+						stroke="#4f46e5"
+						stroke-width="2"
+						stroke-linejoin="round"
+						stroke-linecap="round"
+					/>
+				</svg>
+			}
+		</div>
+	</div>
+}

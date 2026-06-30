@@ -64,7 +64,6 @@ func main() {
 	dashSvc := service.NewDashboardService(queries)
 	itemsH := handler.NewItemsHandler(itemSvc)
 	dashH := handler.NewDashboardHandler(dashSvc)
-	webH := web.NewWebHandler(itemSvc, dashSvc)
 
 	hc := httpclient.New(httpclient.Config{
 		UserAgent: cfg.UniversalisUserAgent,
@@ -92,6 +91,8 @@ func main() {
 	scraperSvc := service.NewScraperService(queries, wc, uc, tf, cfg.TranslationTCCSVURL, cfg.TranslationENCSVURL, worlds)
 	adminH := handler.NewAdminHandler(scraperSvc)
 
+	webH := web.NewWebHandler(itemSvc, dashSvc, itemSvc, scraperSvc)
+
 	r := chi.NewRouter()
 
 	r.Use(chiMiddleware.RequestID)
@@ -117,6 +118,10 @@ func main() {
 	r.Get("/", webH.DashboardHTML)
 	r.Get("/items", webH.ItemsHTML)
 	r.Get("/items/table", webH.ItemsTableHTML)
+	r.Get("/items/{id}", webH.ItemDetailHTML)
+	r.Get("/items/{id}/market", webH.ItemMarketHTML)
+	r.Get("/admin", webH.AdminHTML)
+	r.Get("/admin/jobs-table", webH.AdminJobsTableHTML)
 
 	r.Get("/health", healthHandler)
 
