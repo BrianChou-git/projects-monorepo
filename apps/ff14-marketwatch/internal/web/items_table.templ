@@ -24,11 +24,13 @@ templ ItemsTable(rows []ItemRow, nextCursor string) {
 							<tr class={ rowClass(i) }>
 								<td class="px-4 py-2 text-gray-400">{ fmt.Sprintf("%d", row.ID) }</td>
 								<td class="px-4 py-2 font-medium">
-									if row.NameTc != "" {
-										{ row.NameTc }
-									} else {
-										{ row.NameCn }
-									}
+									<a href={ templ.SafeURL(fmt.Sprintf("/items/%d", row.ID)) } class="text-indigo-700 hover:underline">
+										if row.NameTc != "" {
+											{ row.NameTc }
+										} else {
+											{ row.NameCn }
+										}
+									</a>
 								</td>
 								<td class="px-4 py-2">{ row.Job }</td>
 								<td class="px-4 py-2">{ fmt.Sprintf("%d", row.Level) }</td>
