@@ -2,8 +2,8 @@ package web
 
 // PageLink represents one entry in a pagination bar.
 type PageLink struct {
-	Page      int
-	IsCurrent bool
+	Page       int
+	IsCurrent  bool
 	IsEllipsis bool
 }
 
