@@ -8,6 +8,8 @@ package db
 import (
 	"context"
 	"database/sql"
+
+	"github.com/lib/pq"
 )
 
 const countItems = `-- name: CountItems :one
@@ -16,6 +18,37 @@ SELECT COUNT(*) FROM items
 
 func (q *Queries) CountItems(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countItems)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countItemsFiltered = `-- name: CountItemsFiltered :one
+SELECT count(*) FROM items
+WHERE
+    ($1::text IS NULL OR job = $1) AND
+    ($2::int IS NULL OR level >= $2) AND
+    ($3::int IS NULL OR level <= $3) AND
+    ($4::text IS NULL OR category = $4) AND
+    ($5::text IS NULL OR name_cn ILIKE '%' || $5 || '%' OR name_tc ILIKE '%' || $5 || '%')
+`
+
+type CountItemsFilteredParams struct {
+	Job          sql.NullString `json:"job"`
+	MinLevel     sql.NullInt32  `json:"min_level"`
+	MaxLevel     sql.NullInt32  `json:"max_level"`
+	Category     sql.NullString `json:"category"`
+	NameContains sql.NullString `json:"name_contains"`
+}
+
+func (q *Queries) CountItemsFiltered(ctx context.Context, arg CountItemsFilteredParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countItemsFiltered,
+		arg.Job,
+		arg.MinLevel,
+		arg.MaxLevel,
+		arg.Category,
+		arg.NameContains,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -159,6 +192,71 @@ func (q *Queries) ListItemsFiltered(ctx context.Context, arg ListItemsFilteredPa
 		arg.NameContains,
 		arg.AfterID,
 		arg.LimitPlusOne,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		var i Item
+		if err := rows.Scan(
+			&i.ID,
+			&i.NameCn,
+			&i.NameTc,
+			&i.NameEn,
+			&i.Level,
+			&i.Job,
+			&i.Category,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemsPaged = `-- name: ListItemsPaged :many
+SELECT id, name_cn, name_tc, name_en, level, job, category, created_at, updated_at FROM items
+WHERE
+    ($1::text IS NULL OR job = $1) AND
+    ($2::int IS NULL OR level >= $2) AND
+    ($3::int IS NULL OR level <= $3) AND
+    ($4::text IS NULL OR category = $4) AND
+    ($5::text IS NULL OR name_cn ILIKE '%' || $5 || '%' OR name_tc ILIKE '%' || $5 || '%')
+ORDER BY array_position($6::text[], job), level, id
+LIMIT $8::int OFFSET $7::int
+`
+
+type ListItemsPagedParams struct {
+	Job          sql.NullString `json:"job"`
+	MinLevel     sql.NullInt32  `json:"min_level"`
+	MaxLevel     sql.NullInt32  `json:"max_level"`
+	Category     sql.NullString `json:"category"`
+	NameContains sql.NullString `json:"name_contains"`
+	JobOrder     []string       `json:"job_order"`
+	PageOffset   int32          `json:"page_offset"`
+	PageLimit    int32          `json:"page_limit"`
+}
+
+func (q *Queries) ListItemsPaged(ctx context.Context, arg ListItemsPagedParams) ([]Item, error) {
+	rows, err := q.db.QueryContext(ctx, listItemsPaged,
+		arg.Job,
+		arg.MinLevel,
+		arg.MaxLevel,
+		arg.Category,
+		arg.NameContains,
+		pq.Array(arg.JobOrder),
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err
