@@ -2,7 +2,7 @@ package web
 
 import "fmt"
 
-templ ItemsTable(rows []ItemRow, nextCursor string) {
+templ ItemsTable(rows []ItemRow, pageLinks []PageLink, filterStr string) {
 	<div id="items-table">
 		if len(rows) == 0 {
 			<div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-yellow-800">
@@ -32,23 +32,38 @@ templ ItemsTable(rows []ItemRow, nextCursor string) {
 										}
 									</a>
 								</td>
-								<td class="px-4 py-2">{ row.Job }</td>
+								<td class="px-4 py-2">{ row.JobNameTc }</td>
 								<td class="px-4 py-2">{ fmt.Sprintf("%d", row.Level) }</td>
 							</tr>
 						}
 					</tbody>
 				</table>
 			</div>
-			if nextCursor != "" {
-				<div class="mt-4 text-center">
-					<button
-						hx-get={ "/items/table?cursor=" + nextCursor }
-						hx-target="#items-table"
-						hx-swap="outerHTML"
-						class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm"
-					>
-						下一頁
-					</button>
+			if len(pageLinks) > 0 {
+				<div class="mt-4 flex justify-center gap-1 flex-wrap">
+					for _, pl := range pageLinks {
+						if pl.IsEllipsis {
+							<span class="px-3 py-1 text-sm text-gray-400">…</span>
+						} else if pl.IsCurrent {
+							<span class="px-3 py-1 text-sm font-bold bg-indigo-600 text-white rounded">{ fmt.Sprintf("%d", pl.Page) }</span>
+						} else {
+							if filterStr != "" {
+								<button
+									hx-get={ fmt.Sprintf("/items/table?%s&page=%d", filterStr, pl.Page) }
+									hx-target="#items-table"
+									hx-swap="outerHTML"
+									class="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100"
+								>{ fmt.Sprintf("%d", pl.Page) }</button>
+							} else {
+								<button
+									hx-get={ fmt.Sprintf("/items/table?page=%d", pl.Page) }
+									hx-target="#items-table"
+									hx-swap="outerHTML"
+									class="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100"
+								>{ fmt.Sprintf("%d", pl.Page) }</button>
+							}
+						}
+					}
 				</div>
 			}
 		}

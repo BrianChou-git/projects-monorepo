@@ -3,14 +3,15 @@ package web
 import "github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
 
 type ItemRow struct {
-	ID     int64
-	NameTc string
-	NameCn string
-	Level  int32
-	Job    string
+	ID        int64
+	NameTc    string
+	NameCn    string
+	Level     int32
+	Job       string
+	JobNameTc string
 }
 
-templ Items(rows []ItemRow, nextCursor string, selectedJob string) {
+templ Items(rows []ItemRow, pageLinks []PageLink, filterStr string, selectedJob string) {
 	@Layout("Items") {
 		<h1 class="text-2xl font-bold mb-4">籌備物品列表</h1>
 		<div class="mb-4">
@@ -29,7 +30,7 @@ templ Items(rows []ItemRow, nextCursor string, selectedJob string) {
 			</form>
 		</div>
 		<div id="items-table">
-			@ItemsTable(rows, nextCursor)
+			@ItemsTable(rows, pageLinks, filterStr)
 		</div>
 	}
 }

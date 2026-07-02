@@ -16,6 +16,10 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+func makePagedResult(items []db.Item) *service.PagedResult {
+	return &service.PagedResult{Items: items, TotalCount: int64(len(items)), Page: 1, TotalPages: 1}
+}
+
 // -- mock service implementations --
 
 type mockDashSvc struct {
@@ -28,11 +32,11 @@ func (m *mockDashSvc) Get(_ context.Context, _ service.DashboardParams) ([]servi
 }
 
 type mockItemSvc struct {
-	result *service.ListResult
+	result *service.PagedResult
 	err    error
 }
 
-func (m *mockItemSvc) List(_ context.Context, _ service.ListParams) (*service.ListResult, error) {
+func (m *mockItemSvc) ListPaged(_ context.Context, _ service.PagedParams) (*service.PagedResult, error) {
 	return m.result, m.err
 }
 
@@ -60,7 +64,7 @@ func (m *mockJobLister) ListJobs(_ context.Context, _ int32) ([]db.ScrapeJob, er
 	return m.jobs, m.err
 }
 
-func newTestWebHandler(dashItems []service.DashboardItem, itemResult *service.ListResult) *WebHandler {
+func newTestWebHandler(dashItems []service.DashboardItem, itemResult *service.PagedResult) *WebHandler {
 	return &WebHandler{
 		dashboard:  &mockDashSvc{items: dashItems},
 		items:      &mockItemSvc{result: itemResult},
@@ -83,7 +87,7 @@ func TestDashboardHTML_200_ContainsDashboard(t *testing.T) {
 			},
 			RevenueMax: 12345,
 		},
-	}, &service.ListResult{})
+	}, makePagedResult(nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -104,7 +108,7 @@ func TestDashboardHTML_200_ContainsDashboard(t *testing.T) {
 func TestDashboardHTML_ServiceError_Returns500(t *testing.T) {
 	h := &WebHandler{
 		dashboard: &mockDashSvc{err: errors.New("db error")},
-		items:     &mockItemSvc{result: &service.ListResult{}},
+		items:     &mockItemSvc{result: makePagedResult(nil)},
 	}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -116,11 +120,9 @@ func TestDashboardHTML_ServiceError_Returns500(t *testing.T) {
 }
 
 func TestItemsHTML_200_ContainsItems(t *testing.T) {
-	h := newTestWebHandler([]service.DashboardItem{}, &service.ListResult{
-		Items: []db.Item{
-			{ID: 1, NameCn: "测试物品", NameTc: sql.NullString{String: "測試物品", Valid: true}, Job: "CRP", Level: 90},
-		},
-	})
+	h := newTestWebHandler([]service.DashboardItem{}, makePagedResult([]db.Item{
+		{ID: 1, NameCn: "测试物品", NameTc: sql.NullString{String: "測試物品", Valid: true}, Job: "CRP", Level: 90},
+	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/items", nil)
 	rec := httptest.NewRecorder()
@@ -135,6 +137,23 @@ func TestItemsHTML_200_ContainsItems(t *testing.T) {
 	}
 	if !strings.Contains(body, "<html") {
 		t.Errorf("expected full HTML page")
+	}
+}
+
+func TestItemsHTML_JobNameTC(t *testing.T) {
+	h := newTestWebHandler([]service.DashboardItem{}, makePagedResult([]db.Item{
+		{ID: 1, NameCn: "测试物品", Job: "CRP", Level: 90},
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/items", nil)
+	rec := httptest.NewRecorder()
+	h.ItemsHTML(rec, req)
+	body := rec.Body.String()
+	if !strings.Contains(body, "木工師") {
+		t.Errorf("items page should display TC job name '木工師', got body snippet: %s",
+			body[strings.Index(body, "CRP")-20:min(strings.Index(body, "CRP")+50, len(body))])
+	}
+	if strings.Contains(body, ">CRP<") {
+		t.Errorf("items page must not show raw job code 'CRP' in table cell")
 	}
 }
 
@@ -153,11 +172,9 @@ func TestItemsHTML_ServiceError_Returns500(t *testing.T) {
 }
 
 func TestItemsTableHTML_200_IsPartial(t *testing.T) {
-	h := newTestWebHandler([]service.DashboardItem{}, &service.ListResult{
-		Items: []db.Item{
-			{ID: 1, NameCn: "测试物品", Job: "CRP", Level: 90},
-		},
-	})
+	h := newTestWebHandler([]service.DashboardItem{}, makePagedResult([]db.Item{
+		{ID: 1, NameCn: "测试物品", Job: "CRP", Level: 90},
+	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/items/table?job=CRP", nil)
 	rec := httptest.NewRecorder()
@@ -172,19 +189,22 @@ func TestItemsTableHTML_200_IsPartial(t *testing.T) {
 	}
 }
 
-func TestItemsTableHTML_WithNextCursor(t *testing.T) {
-	h := newTestWebHandler([]service.DashboardItem{}, &service.ListResult{
-		Items:      []db.Item{{ID: 1, NameCn: "测试物品", Job: "BSM", Level: 80}},
-		NextCursor: sql.NullInt64{Int64: 42, Valid: true},
-	})
-
-	req := httptest.NewRequest(http.MethodGet, "/items/table", nil)
+func TestItemsTableHTML_FilteredPaginationPreservesJob(t *testing.T) {
+	// Simulate 3 pages of CRP results — page links should embed job=CRP.
+	result := &service.PagedResult{
+		Items:      []db.Item{{ID: 1, NameCn: "测试物品", Job: "CRP", Level: 90}},
+		TotalCount: 150,
+		Page:       1,
+		TotalPages: 3,
+	}
+	h := &WebHandler{items: &mockItemSvc{result: result}, dashboard: &mockDashSvc{}, jobs: &mockJobLister{},
+		itemDetail: &mockItemDetailSvc{detail: &service.ItemDetail{Item: db.Item{}}, history: &service.ItemHistory{}}}
+	req := httptest.NewRequest(http.MethodGet, "/items/table?job=CRP&page=1", nil)
 	rec := httptest.NewRecorder()
 	h.ItemsTableHTML(rec, req)
-
 	body := rec.Body.String()
-	if !strings.Contains(body, "下一頁") {
-		t.Errorf("should show 下一頁 button when nextCursor is set")
+	if !strings.Contains(body, "job=CRP") {
+		t.Errorf("pagination links must embed job=CRP filter, body: %s", body)
 	}
 }
 
@@ -217,19 +237,39 @@ func TestDashboardComponent_EmptyState(t *testing.T) {
 	}
 }
 
-func TestItemsTableComponent_WithNextCursor(t *testing.T) {
+func TestItemsTableComponent_WithPageLinks(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/items/table", nil)
 	rec := httptest.NewRecorder()
 
-	if err := ItemsTable([]ItemRow{{ID: 1, NameCn: "测试", Job: "BSM", Level: 80}}, "abc123").Render(req.Context(), rec); err != nil {
+	pageLinks := buildPageWindow(1, 3)
+	rows := []ItemRow{{ID: 1, NameCn: "测试", Job: "BSM", JobNameTc: "鍛造師", Level: 80}}
+	if err := ItemsTable(rows, pageLinks, "job=BSM").Render(req.Context(), rec); err != nil {
 		t.Fatalf("render error: %v", err)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "下一頁") {
-		t.Errorf("should show 下一頁 button")
+	// Should show page buttons (3 pages)
+	if !strings.Contains(body, "page=2") {
+		t.Errorf("should show page=2 link, body: %s", body)
 	}
-	if !strings.Contains(body, "abc123") {
-		t.Errorf("next cursor should appear in button URL")
+	if !strings.Contains(body, "job=BSM") {
+		t.Errorf("page links should preserve job filter")
+	}
+}
+
+func TestItemsTableComponent_JobNameTC(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/items/table", nil)
+	rec := httptest.NewRecorder()
+
+	rows := []ItemRow{{ID: 1, NameCn: "测试", Job: "CRP", JobNameTc: "木工師", Level: 90}}
+	if err := ItemsTable(rows, nil, "").Render(req.Context(), rec); err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "木工師") {
+		t.Errorf("table should display TC job name '木工師'")
+	}
+	if strings.Contains(body, ">CRP<") {
+		t.Errorf("table must not show raw job code 'CRP' in cell")
 	}
 }
 
@@ -237,7 +277,7 @@ func TestItemsTableComponent_EmptyRows(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/items/table", nil)
 	rec := httptest.NewRecorder()
 
-	if err := ItemsTable([]ItemRow{}, "").Render(req.Context(), rec); err != nil {
+	if err := ItemsTable([]ItemRow{}, nil, "").Render(req.Context(), rec); err != nil {
 		t.Fatalf("render error: %v", err)
 	}
 	body := rec.Body.String()
@@ -292,7 +332,7 @@ func TestItemDetailHTML_200_ContainsNameAndSVG(t *testing.T) {
 	}
 	h := &WebHandler{
 		dashboard:  &mockDashSvc{},
-		items:      &mockItemSvc{result: &service.ListResult{}},
+		items:      &mockItemSvc{result: makePagedResult(nil)},
 		itemDetail: &mockItemDetailSvc{detail: detail, history: &service.ItemHistory{Snapshots: snaps}},
 		jobs:       &mockJobLister{},
 	}
@@ -318,7 +358,7 @@ func TestItemDetailHTML_200_ContainsNameAndSVG(t *testing.T) {
 func TestItemDetailHTML_NotFound_Returns404(t *testing.T) {
 	h := &WebHandler{
 		dashboard:  &mockDashSvc{},
-		items:      &mockItemSvc{result: &service.ListResult{}},
+		items:      &mockItemSvc{result: makePagedResult(nil)},
 		itemDetail: &mockItemDetailSvc{getErr: apperrors.ErrNotFound},
 		jobs:       &mockJobLister{},
 	}
@@ -334,7 +374,7 @@ func TestItemDetailHTML_NotFound_Returns404(t *testing.T) {
 func TestAdminHTML_200_ContainsTokenInputAndButtons(t *testing.T) {
 	h := &WebHandler{
 		dashboard:  &mockDashSvc{},
-		items:      &mockItemSvc{result: &service.ListResult{}},
+		items:      &mockItemSvc{result: makePagedResult(nil)},
 		itemDetail: &mockItemDetailSvc{detail: &service.ItemDetail{Item: db.Item{}}, history: &service.ItemHistory{}},
 		jobs:       &mockJobLister{},
 	}
@@ -365,7 +405,7 @@ func TestAdminJobsTableHTML_200_IsPartialWithRows(t *testing.T) {
 	}
 	h := &WebHandler{
 		dashboard:  &mockDashSvc{},
-		items:      &mockItemSvc{result: &service.ListResult{}},
+		items:      &mockItemSvc{result: makePagedResult(nil)},
 		itemDetail: &mockItemDetailSvc{detail: &service.ItemDetail{Item: db.Item{}}, history: &service.ItemHistory{}},
 		jobs:       &mockJobLister{jobs: jobs},
 	}
