@@ -90,3 +90,39 @@ Step 6（寫 integration tests）時 context 爆 100%，連 git status 都跑不
 **輔因 1（scope 比 M3b 廣）**：M3c 含 middleware、service、handler、移除 debug、integration tests 五種元件，比 M3b 多一類（auth middleware 是新類別）。LOC 看似差不多但「元件多樣性」吃 context。改進：brief 元件超過 4 種就考慮拆子段（M3c.1 middleware + service / M3c.2 endpoints + tests）。
 
 **輔因 2（brief 長度 + checkpoint 是 suggestion 不是 enforcement）**：M3c brief 500+ 行、每次 re-read 吃 context；§4 只說「建議考慮 /compact」沒強制。改進：brief 拆「核心 spec」（§0~§5 必讀）+ 「附錄」（§6~§8 需要時查）兩檔；checkpoint 升級成「每 commit 後檢查 context、超過 70% 強制 /compact」。可選更進階：建 `skills/m-stage-execute.skill.md` 把規則包成執行流程，讓 Claude Code 直接 invoke。
+
+## M5a：前端骨架 — htmx + templ + Tailwind
+
+前端刻意不走 React SPA，選 **htmx + templ + Tailwind v4 standalone**，全部編譯進同一支 Go binary，維持「single binary、無 Node 依賴」的部署模型。產出兩頁：Dashboard（revenue 排行榜 top 50）與 Items 列表（職業 filter + cursor pagination 的 htmx 局部更新）。WebHandler 延續 ISP，只宣告 `dashboardGetter` / `itemLister` 子集 interface，smoke test 注入 fake 不起 DB，coverage 67.8%。
+
+一個有意思的 bug：`items.templ` 原本 hardcode 了一份簡中職業名 slice，跟 `wiki.JobLocalesByCode` 重複而且 7/8 個名稱是錯的。修法是改用 `wiki.JobLocalesByCode[code].NameTC`、新開 `internal/web/jobs.go` 把 `craftingJobsOrdered` 立為 single source of truth——這個決定後來在 M5c 又派上用場。四個 deviation（Tailwind standalone 最新版已是 v4 CSS-first、interface pattern、`go get` 在 workspace mode 要補 `go mod tidy`、generated `*_templ.go` 要 commit）全數回填 CLAUDE.md。PR #21。
+
+## M5b.0：per-world 價格抓取（詳情頁 world 選擇器的前置）
+
+這一站是「規劃階段先驗證程式碼」才擋下的一個隱藏地雷。使用者要詳情頁能指定 world，但翻 `ScrapePrices` 才發現它固定用 `targetWorld="陸行鳥"`（DC 聚合）寫 snapshot——DB 裡**根本沒有任何單一 world 的價格**，`service.Get/History` 雖然簽章吃 world，查具體 world 只會回空。這意味著 world 選擇器在 M5b「不動後端」的界線內做不出來。於是把後端切成獨立一站，正好套用 M3c 改進方向定下的「元件超過 4 種就拆子段」規則。
+
+改動本身不大：`targetWorld string` → `targetWorlds []string`（index 0 是 DC 聚合、1–8 是 8 個 ChocoboWorlds），`ScrapePrices` 外層加 world 迴圈序列跑（不平行，免得瞬間爆 Universalis RPS）。**DC 聚合那筆務必保留**，否則 M5a Dashboard（寫死查「陸行鳥」）會變空。schema 不用動——`market_snapshots.world_or_dc` 是 TEXT、`latest_market` view 早就 `DISTINCT ON (item_id, world_or_dc)`，天然支援 per-world。1963 items × 9 維度 = 17667 snapshots、單次 ~289 秒。
+
+最有價值的 deviation 是移除全局 `chi.Timeout(60s)`：模型發現它其實一直在 override admin sub-router 的 5-min timeout——`middleware.Timeout` 用 `context.WithTimeout` 包 ctx，巢狀時內層只能取「較早的 deadline」，外層 60s 永遠先到，sub-router 的 5min 是裝飾。per-world scrape 289s 因此被砍。這不只是 workaround，是修掉一個潛在 bug，改成 per-handler timeout 才正解，也回填了 CLAUDE.md。PR #24。
+
+## M5b：Item 詳情頁 + Admin 頁
+
+詳情頁 `/items/{id}`：三語名 + level + 職業（`JobNameTC`）+ category + world 選擇器（DC 聚合 + 8 worlds，靠 M5b.0 的資料）+ 過去 7 天的 **server-side SVG 走勢圖**。圖表決策選了純 SVG（無 JS chart library、無 CDN），`buildPriceChart([]MarketSnapshot) ChartView` 純函式扛所有座標數學、templ 只做字串插值；點數 <2 時顯示「資料不足」而非破圖——這在 M4 排程還沒上、history 多半只有 1–2 筆手動 scrape 的情況下是常態。Admin 頁 `/admin`：localStorage 存 token、3 個 scrape 按鈕用 htmx `hx-headers='js:...'` 帶 Bearer、jobs 表走未授權的 web partial（作業 metadata 非敏感，寫入動作才經既有 bearer middleware）。這是 ISP 的第 4 個應用（`itemDetailService` / `jobLister`）。coverage 61.9%。
+
+兩個插曲：模型主動把當下踩到的坑（新 Tailwind class 要重跑 `tailwind-build`、`go:embed` compile-time 嵌入、`hx-headers` 在 templ 要用 `&quot;` escape）直接回填進了這支 feature PR——嚴格說混了 docs，但內容正確、又是 M5b 當下踩到的，接受。另一個是 Windows 環境沒有無頭瀏覽器、截圖交不出來，模型誠實註記並改用 curl 驗 server-rendered HTML；後續幾支 PR 都沿用「curl 佐證 + 誠實註記 + 請使用者肉眼確認」這個折衷。PR #26。
+
+## M5 收尾：物品名超連結 + Items 列表三修
+
+上線試用後冒出幾個 UX 缺口，分兩支小 PR 補。**#27** 把 dashboard 與 items 列表的物品名包成 `<a href="/items/{id}">`（先前只能手動改 URL 才進得了詳情頁）——小到 4 行，但正好再示範一次「新 class 要重跑 tailwind-build」：`hover:underline` 是新 class，沒重建 CSS 連結就沒樣式。review 時我 grep 編譯後的 `tailwind.css` 確認 `.hover\:underline` 真的進去了才放行。
+
+**#28（M5c）** 收拾使用者回報的三個 items 頁問題：職業欄顯示 `CRP` 不是「木工師」（→ 顯示層 `JobNameTC` 轉換，DB 續存 code）、id 排序不直觀（→ 職業分組 `array_position(CraftingJobsOrdered, job)` + 同職業等級遞增）、cursor「下一頁」按下濾鏡失效（→ offset + 編號跳頁，頁碼連結帶齊 filter）。關鍵架構決策是**web / JSON API 兩套 list 路徑並存**：`service.List`（cursor）留給 `/api/v1/items` 不動，新增 `service.ListPaged`（offset）專給 web——因為改 `ORDER BY` 會弄壞 id-cursor 的正確性。職業順序抽成 canonical `wiki.CraftingJobsOrdered`，SQL 用參數帶入不 hardcode。
+
+## Meta：M5 讓「規劃 → 執行 → 審查」三段閉環真正發揮價值
+
+M5 這一輪，主對話（規劃 + review）與 Claude Code（執行）的分工終於穩定跑順，而且 **review 這一段擋下了好幾個「編譯過、測試綠、卻會炸」的東西**，這是整個 M5 最值得記的一課：
+
+- **M5b.0**：規劃時先讀 `ScrapePrices` 才發現 per-world 資料根本不存在，避免 M5b 做出一個永遠空白的 world 選擇器；也在設計時就守住「DC 聚合必須保留」，否則會連坐弄空 Dashboard。
+- **chi Timeout**：review 一個「順手移除全局 middleware」的 deviation，反而挖出它是修掉巢狀 timeout 的潛在 bug。
+- **M5c 的 `lib/pq` 未驗證路徑**：這是最典型的一次。sqlc 在 database/sql 模式下對 text[] 參數自動塞了 `pq.Array`，而所有 service/web 測試都是 mock、模型又起不了 dev 容器——整條 `array_position(pq.Array(...), job)` 的 SQL **從沒對真 Postgres 跑過**。`make test` 全綠給的是假安心。review 抓到後要求 merge 前本機 `make dev-up` 實跑 `/items` + 職業 filter + 翻頁，確認不 500、排序對、濾鏡在，才放行。
+
+一句話總結 M5：**mock 測試對「碰 DB 的程式碼」只能給假信心，真正的閘門是對真實環境跑一次**；而「規劃時先看程式碼、審查時不放過未驗證的假設」比把 brief 寫得多完整都更能決定成品品質。
