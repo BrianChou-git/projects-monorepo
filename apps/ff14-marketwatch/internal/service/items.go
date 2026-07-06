@@ -8,6 +8,7 @@ import (
 
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/apperrors"
 	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/db"
+	"github.com/BrianChou-git/projects-monorepo/apps/ff14-marketwatch/internal/wiki"
 )
 
 type ItemService struct {
@@ -59,6 +60,73 @@ func (s *ItemService) List(ctx context.Context, p ListParams) (*ListResult, erro
 		result.Items = rows
 	}
 	return result, nil
+}
+
+type PagedParams struct {
+	Job          sql.NullString
+	MinLevel     sql.NullInt32
+	MaxLevel     sql.NullInt32
+	Category     sql.NullString
+	NameContains sql.NullString
+	Page         int32 // 1-based
+	PageSize     int32 // 1-200
+}
+
+type PagedResult struct {
+	Items      []db.Item
+	TotalCount int64
+	Page       int32
+	TotalPages int32
+}
+
+func (s *ItemService) ListPaged(ctx context.Context, p PagedParams) (*PagedResult, error) {
+	if p.PageSize < 1 || p.PageSize > 200 {
+		return nil, fmt.Errorf("%w: page_size must be between 1 and 200", apperrors.ErrInvalidParam)
+	}
+	if p.Page < 1 {
+		p.Page = 1
+	}
+
+	total, err := s.q.CountItemsFiltered(ctx, db.CountItemsFilteredParams{
+		Job:          p.Job,
+		MinLevel:     p.MinLevel,
+		MaxLevel:     p.MaxLevel,
+		Category:     p.Category,
+		NameContains: p.NameContains,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count items: %w", err)
+	}
+
+	totalPages := int32(1)
+	if total > 0 {
+		totalPages = int32((total + int64(p.PageSize) - 1) / int64(p.PageSize))
+	}
+	if p.Page > totalPages {
+		p.Page = totalPages
+	}
+
+	offset := (p.Page - 1) * p.PageSize
+	items, err := s.q.ListItemsPaged(ctx, db.ListItemsPagedParams{
+		Job:          p.Job,
+		MinLevel:     p.MinLevel,
+		MaxLevel:     p.MaxLevel,
+		Category:     p.Category,
+		NameContains: p.NameContains,
+		JobOrder:     wiki.CraftingJobsOrdered,
+		PageOffset:   offset,
+		PageLimit:    p.PageSize,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list items paged: %w", err)
+	}
+
+	return &PagedResult{
+		Items:      items,
+		TotalCount: total,
+		Page:       p.Page,
+		TotalPages: totalPages,
+	}, nil
 }
 
 type ItemDetail struct {

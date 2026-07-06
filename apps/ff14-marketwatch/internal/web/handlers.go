@@ -25,9 +25,9 @@ type dashboardGetter interface {
 	Get(ctx context.Context, p service.DashboardParams) ([]service.DashboardItem, error)
 }
 
-// itemLister is the subset of ItemService used by WebHandler.
+// itemLister is the subset of ItemService used by WebHandler for offset pagination.
 type itemLister interface {
-	List(ctx context.Context, p service.ListParams) (*service.ListResult, error)
+	ListPaged(ctx context.Context, p service.PagedParams) (*service.PagedResult, error)
 }
 
 // itemDetailService is the subset of ItemService used for item detail + history.
@@ -98,60 +98,55 @@ func (h *WebHandler) DashboardHTML(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WebHandler) ItemsHTML(w http.ResponseWriter, r *http.Request) {
-	params := parseItemsParams(r)
+	params, filterStr := parseItemsParams(r)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	result, err := h.items.List(ctx, params)
+	result, err := h.items.ListPaged(ctx, params)
 	if err != nil {
 		slog.Error("items service error", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 
-	rows := toItemRows(result)
-	nextCursor := ""
-	if result.NextCursor.Valid {
-		nextCursor = encodeCursorStr(result.NextCursor.Int64)
-	}
-
+	rows := toItemRows(result.Items)
+	pageLinks := buildPageWindow(int(result.Page), int(result.TotalPages))
 	selectedJob := r.URL.Query().Get("job")
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := Items(rows, nextCursor, selectedJob).Render(r.Context(), w); err != nil {
+	if err := Items(rows, pageLinks, filterStr, selectedJob).Render(r.Context(), w); err != nil {
 		slog.Error("render items", "err", err)
 	}
 }
 
 func (h *WebHandler) ItemsTableHTML(w http.ResponseWriter, r *http.Request) {
-	params := parseItemsParams(r)
+	params, filterStr := parseItemsParams(r)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	result, err := h.items.List(ctx, params)
+	result, err := h.items.ListPaged(ctx, params)
 	if err != nil {
 		slog.Error("items table service error", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 
-	rows := toItemRows(result)
-	nextCursor := ""
-	if result.NextCursor.Valid {
-		nextCursor = encodeCursorStr(result.NextCursor.Int64)
-	}
+	rows := toItemRows(result.Items)
+	pageLinks := buildPageWindow(int(result.Page), int(result.TotalPages))
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := ItemsTable(rows, nextCursor).Render(r.Context(), w); err != nil {
+	if err := ItemsTable(rows, pageLinks, filterStr).Render(r.Context(), w); err != nil {
 		slog.Error("render items table", "err", err)
 	}
 }
 
-func parseItemsParams(r *http.Request) service.ListParams {
+// parseItemsParams parses web items filter+page query params and returns
+// PagedParams plus a filter query string (for embedding in pagination links).
+func parseItemsParams(r *http.Request) (service.PagedParams, string) {
 	q := r.URL.Query()
-	params := service.ListParams{Limit: 50}
+	params := service.PagedParams{PageSize: 50, Page: 1}
 
 	if v := q.Get("job"); v != "" {
 		params.Job = sql.NullString{String: v, Valid: true}
@@ -166,23 +161,56 @@ func parseItemsParams(r *http.Request) service.ListParams {
 			params.MaxLevel = sql.NullInt32{Int32: int32(n), Valid: true}
 		}
 	}
-	if v := q.Get("cursor"); v != "" {
-		if id, err := decodeCursorStr(v); err == nil {
-			params.Cursor = sql.NullInt64{Int64: id, Valid: true}
+	if v := q.Get("page"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+			params.Page = int32(n)
 		}
 	}
-	return params
+
+	// Build filter string for pagination links (excludes page param).
+	filterStr := buildFilterStr(params)
+	return params, filterStr
 }
 
-func toItemRows(result *service.ListResult) []ItemRow {
-	rows := make([]ItemRow, 0, len(result.Items))
-	for _, it := range result.Items {
+// buildFilterStr encodes active filter params as a URL query fragment
+// (no leading "?") suitable for appending page=N in pagination links.
+func buildFilterStr(p service.PagedParams) string {
+	vals := make([]string, 0, 4)
+	if p.Job.Valid {
+		vals = append(vals, "job="+p.Job.String)
+	}
+	if p.MinLevel.Valid {
+		vals = append(vals, fmt.Sprintf("minLevel=%d", p.MinLevel.Int32))
+	}
+	if p.MaxLevel.Valid {
+		vals = append(vals, fmt.Sprintf("maxLevel=%d", p.MaxLevel.Int32))
+	}
+	if p.Category.Valid {
+		vals = append(vals, "category="+p.Category.String)
+	}
+	if p.NameContains.Valid {
+		vals = append(vals, "nameContains="+p.NameContains.String)
+	}
+	result := ""
+	for i, v := range vals {
+		if i > 0 {
+			result += "&"
+		}
+		result += v
+	}
+	return result
+}
+
+func toItemRows(items []db.Item) []ItemRow {
+	rows := make([]ItemRow, 0, len(items))
+	for _, it := range items {
 		rows = append(rows, ItemRow{
-			ID:     it.ID,
-			NameTc: nullStringVal(it.NameTc),
-			NameCn: it.NameCn,
-			Level:  it.Level,
-			Job:    it.Job,
+			ID:        it.ID,
+			NameTc:    nullStringVal(it.NameTc),
+			NameCn:    it.NameCn,
+			Level:     it.Level,
+			Job:       it.Job,
+			JobNameTc: wiki.JobNameTC(it.Job),
 		})
 	}
 	return rows

@@ -61,7 +61,12 @@ var subPageByJob = map[string]string{
 	JobCUL: "筹备军需品列表/烹调师",
 }
 
-// craftingJobs lists all v1 crafting job codes in a stable order.
-var craftingJobs = []string{
+// CraftingJobsOrdered lists all 8 crafting job codes in canonical display order
+// (matches the in-game supply duty tab order). Use this as the single source of
+// truth for job ordering in queries and UI.
+var CraftingJobsOrdered = []string{
 	JobCRP, JobBSM, JobARM, JobGSM, JobLTW, JobWVR, JobALC, JobCUL,
 }
+
+// craftingJobs lists all v1 crafting job codes in a stable order.
+var craftingJobs = CraftingJobsOrdered
