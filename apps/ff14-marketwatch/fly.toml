@@ -1,0 +1,25 @@
+app = "ff14-marketwatch"
+primary_region = "nrt"
+
+[env]
+  PORT = "8080"
+  UNIVERSALIS_RPS = "20"
+  UNIVERSALIS_BURST = "5"
+  WIKI_RPS = "1"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "15s"
+    timeout = "2s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

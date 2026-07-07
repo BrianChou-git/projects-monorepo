@@ -1,0 +1,28 @@
+name: Deploy ff14-marketwatch
+
+on:
+  workflow_run:
+    workflows: ["ff14-marketwatch CI"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-ff14
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: >
+          flyctl deploy --remote-only
+          --config apps/ff14-marketwatch/fly.toml
+          --dockerfile apps/ff14-marketwatch/Dockerfile
+          .
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

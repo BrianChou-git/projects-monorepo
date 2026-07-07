@@ -22,5 +22,5 @@ COPY --from=builder /go/bin/goose .
 COPY --from=builder /monorepo/apps/ff14-marketwatch/internal/db/migrations ./migrations
 COPY --from=builder /monorepo/apps/ff14-marketwatch/entrypoint.sh .
 RUN chmod +x entrypoint.sh
-EXPOSE 8081
+EXPOSE 8080
 CMD ["./entrypoint.sh"]
