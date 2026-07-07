@@ -49,3 +49,32 @@ make test    # go test all apps
 make lint    # golangci-lint all apps
 make sync    # go work sync
 ```
+
+## Deployment
+
+**ff14-marketwatch** is deployed to [fly.io](https://fly.io) Tokyo (`nrt`) with [Neon](https://neon.tech) serverless Postgres.
+
+- **Live URL**: https://ff14-marketwatch.fly.dev
+- **CD**: push to `main` (touching `apps/ff14-marketwatch/`, `packages/`, or `apps/ff14-marketwatch/fly.toml`) automatically triggers build → test → deploy via GitHub Actions.
+
+### First-time data load
+
+After deploy, seed data in order (use the `ADMIN_TOKEN` set in fly secrets):
+
+```bash
+BASE=https://ff14-marketwatch.fly.dev
+TOKEN=<your-ADMIN_TOKEN>
+
+# 1) items list from wiki
+curl -X POST -H "Authorization: Bearer $TOKEN" $BASE/api/v1/admin/scrape/wiki
+
+# 2) TC/EN name translations
+curl -X POST -H "Authorization: Bearer $TOKEN" $BASE/api/v1/admin/sync/translations
+
+# 3) prices (~289s) — run inside VM to bypass fly edge timeout
+fly ssh console
+# inside VM:
+# curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8080/api/v1/admin/scrape/prices
+```
+
+Full architecture diagram and ADR coming in M7.

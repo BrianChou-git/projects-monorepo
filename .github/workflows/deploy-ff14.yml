@@ -1,0 +1,38 @@
+name: Deploy ff14-marketwatch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/ff14-marketwatch/**'
+      - 'packages/**'
+      - 'apps/ff14-marketwatch/fly.toml'
+      - '.github/workflows/deploy-ff14.yml'
+
+concurrency:
+  group: deploy-ff14
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - run: cd apps/ff14-marketwatch && GOWORK=off go build ./... && GOWORK=off go test ./...
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: >
+          flyctl deploy --remote-only
+          --config apps/ff14-marketwatch/fly.toml
+          --dockerfile apps/ff14-marketwatch/Dockerfile
+          .
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
