@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: ff14-marketwatch
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: apps/ff14-marketwatch/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: UNIVERSALIS_RPS
+        value: "20"
+      - key: UNIVERSALIS_BURST
+        value: "5"
+      - key: WIKI_RPS
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: WIKI_USER_AGENT
+        sync: false
+      - key: UNIVERSALIS_USER_AGENT
+        sync: false
