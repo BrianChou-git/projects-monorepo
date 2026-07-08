@@ -220,6 +220,9 @@ apps/ff14-marketwatch/
    - 把 M5a 的 `dashboardGetter` / `itemLister` 案例加進 CLAUDE.md 既有「同原則也適用 handler 層」那條，作為第三個 ISP 應用案例
 2. **Cursor 程式碼重複**：`internal/handler/cursor.go`（M3b）跟 `internal/web/handlers.go`（M5a）各有一份 `cursorPayload` + encode/decode。M5b 之後 chore PR refactor 共享。
 3. **清舊 branch**：merge M5a 後 `git branch -d docs/m5a-brief feat/m5a-frontend-setup`
+4. **[Future work] urlshortener 併入同一套 Render Blueprint 部署**：M6b 起 ff14-marketwatch 用 repo root 的 `render.yaml`（Render Blueprint）部署到 Render（見 `docs/M6b_Handoff_Brief.md`）。日後希望把 monorepo 內的 **urlshortener 也改用同一份 root `render.yaml`**——在其 `services[]` 增加一個 service block（`name: urlshortener`、`dockerfilePath: apps/urlshortener/Dockerfile`、`dockerContext: .`、對應的 `envVars`），讓整個 repo 的部署設定集中在單一 Blueprint manifest、兩個 app 用同一套方式管理與 review。
+   - 前提認知：**Render Blueprint 檔必須位於 repo root 且檔名為 `render.yaml`**（平台硬性要求，無法像 fly.toml 那樣 co-located 到 app 目錄），所以 root 的 `render.yaml` 本來就是「整個 monorepo 的部署清單」，多 app 靠檔內多個 service block 區分（各自 `name` + `dockerfilePath` 指向所屬 app）。
+   - 遷移時注意：urlshortener 目前若為 Render dashboard 手動管理，改用 Blueprint 前要確認不會與既有 dashboard service 衝突（同名/重複）。
 
 ### 7.2 Go 開發踩坑備忘
 完整見 `CLAUDE.md` **「### Go 開發踩坑備忘（累積中）」**，10+ 條（go:embed `..`、Docker GOWORK go mod tidy、goose SetBaseFS path、ISP for testability、go get workspace、sqlc NUMERIC 型別、chi RealIP deprecated、CORS preflight、defer context.Background()、sql.Null* DTO）。**M5b 啟動的執行模型一定要讀過**。
