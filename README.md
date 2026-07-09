@@ -281,7 +281,7 @@ REST JSON API under `/api/v1`. Key endpoints:
 | `POST` | `/api/v1/admin/sync/translations` | Sync TC/EN translations from datamining CSV *(bearer auth)* |
 | `GET` | `/api/v1/admin/jobs` | List recent scrape jobs *(bearer auth)* |
 
-> OpenAPI specification: `openapi.yaml` *(coming in M7b)*
+> REST API spec: [`apps/ff14-marketwatch/openapi.yaml`](apps/ff14-marketwatch/openapi.yaml) — view with [Swagger UI](https://editor.swagger.io/) or [Redoc](https://redocly.github.io/redoc/)
 
 ---
 
