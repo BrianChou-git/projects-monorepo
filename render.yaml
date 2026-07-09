@@ -8,6 +8,10 @@ services:
     dockerContext: .
     healthCheckPath: /health
     autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/ff14-marketwatch/**
+        - packages/**
     envVars:
       - key: PORT
         value: "10000"
