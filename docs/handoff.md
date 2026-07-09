@@ -223,6 +223,7 @@ apps/ff14-marketwatch/
 4. **[Future work] urlshortener 併入同一套 Render Blueprint 部署**：M6b 起 ff14-marketwatch 用 repo root 的 `render.yaml`（Render Blueprint）部署到 Render（見 `docs/M6b_Handoff_Brief.md`）。日後希望把 monorepo 內的 **urlshortener 也改用同一份 root `render.yaml`**——在其 `services[]` 增加一個 service block（`name: urlshortener`、`dockerfilePath: apps/urlshortener/Dockerfile`、`dockerContext: .`、對應的 `envVars`），讓整個 repo 的部署設定集中在單一 Blueprint manifest、兩個 app 用同一套方式管理與 review。
    - 前提認知：**Render Blueprint 檔必須位於 repo root 且檔名為 `render.yaml`**（平台硬性要求，無法像 fly.toml 那樣 co-located 到 app 目錄），所以 root 的 `render.yaml` 本來就是「整個 monorepo 的部署清單」，多 app 靠檔內多個 service block 區分（各自 `name` + `dockerfilePath` 指向所屬 app）。
    - 遷移時注意：urlshortener 目前若為 Render dashboard 手動管理，改用 Blueprint 前要確認不會與既有 dashboard service 衝突（同名/重複）。
+5. **[Future work] `/admin` 頁面加遮蔽**：目前 `/admin` HTML 頁**公開可見**（M5b 決策：動作靠 bearer token 擋、`/admin/jobs-table` 唯讀公開，但頁面 UI 與 job 歷史任何訪客都看得到）。M7 polish 時加一層遮蔽讓訪客連 admin UI 都看不到。候選做法：頁面載入檢查 localStorage 有無 token、無則只顯示 token 輸入框不 render 功能區；或給 `/admin` 與 `/admin/jobs-table` route 加輕量 gate。可一併把 admin token 從 **localStorage 改 sessionStorage**（關 tab 即清，降低共用機器明文持久化風險，見與使用者的 M6b 部署對話）。
 
 ### 7.2 Go 開發踩坑備忘
 完整見 `CLAUDE.md` **「### Go 開發踩坑備忘（累積中）」**，10+ 條（go:embed `..`、Docker GOWORK go mod tidy、goose SetBaseFS path、ISP for testability、go get workspace、sqlc NUMERIC 型別、chi RealIP deprecated、CORS preflight、defer context.Background()、sql.Null* DTO）。**M5b 啟動的執行模型一定要讀過**。
