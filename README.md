@@ -18,22 +18,13 @@
 
 ## Screenshots
 
-> **TODO (使用者補)**: Please add four screenshots to `docs/images/` and replace the placeholders below.
-> 建議截圖：Dashboard 排行榜 / Items 列表 + filter / Item 詳情 + 走勢圖 / Admin 頁。
+![Dashboard — Revenue leaderboard](docs/images/dashboard.png)
 
-<!-- Dashboard screenshot -->
-<!-- ![Dashboard — Revenue leaderboard](docs/images/dashboard.png) -->
+![Items list with job filter and pagination](docs/images/items.png)
 
-<!-- Items list screenshot -->
-<!-- ![Items list with job filter and pagination](docs/images/items.png) -->
+![Item detail with world selector and 7-day price chart](docs/images/item-detail.png)
 
-<!-- Item detail screenshot -->
-<!-- ![Item detail with world selector and 7-day price chart](docs/images/item-detail.png) -->
-
-<!-- Admin page screenshot -->
-<!-- ![Admin page — scrape controls and job history](docs/images/admin.png) -->
-
-*Screenshots pending — see [docs/images/](docs/images/) once added.*
+![Admin page — scrape controls and job history](docs/images/admin.png)
 
 ---
 
@@ -255,7 +246,7 @@ projects-monorepo/
 └── docs/
     ├── adr/                         # Architecture Decision Records (0001–0006)
     ├── ROADMAP.md                   # Product v1.x + engineering future work
-    └── images/                      # Screenshots (TODO: add after deploy)
+    └── images/                      # Screenshots (dashboard / items / item-detail / admin)
 ```
 
 ---
