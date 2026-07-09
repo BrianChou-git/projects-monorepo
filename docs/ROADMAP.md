@@ -108,3 +108,13 @@ The JSON API (`internal/handler/cursor.go`) still uses cursor-based pagination f
 **Why accepted for v1**: The wiki item catalog is semi-static (changes only on major game patches). Scraping from a local machine and then deploying is a workable manual flow.
 
 **Planned improvement**: If the workaround breaks, the priority fallback is `Data:GCSupplyDuty.json` (`?action=raw`, which bypasses Cloudflare's rendered-page challenge) combined with XIVAPI for names. Longer-term: contact the wiki maintainers for an API key or IP whitelist. See [ADR-0005](adr/0005-wiki-rendered-html-cloudflare.md) for the full fallback list.
+
+---
+
+### Query-Layer Nullable Serialization Inconsistency
+
+**Current state**: The public query endpoints (`/api/v1/items`, `/api/v1/items/{id}`, `/api/v1/items/{id}/history`, `/api/v1/dashboard`) marshal nullable fields straight from sqlc's `sql.NullString` / `sql.NullInt32`, producing two-field objects like `{"String":"木材","Valid":true}` — a client must read `.Valid` to know whether a value is present. The admin `/api/v1/admin/jobs` endpoint, by contrast, uses a DTO with pointer types (`*string` / `*int32`) and produces idiomatic JSON `null`. Both conventions are documented as-is in `apps/ff14-marketwatch/openapi.yaml`.
+
+**Why accepted for v1**: The web UI (the primary consumer) reads these fields server-side via templ, where the `sql.Null*` shape is convenient. The JSON API is secondary. Normalizing was deferred to avoid a breaking change late in v1.
+
+**Planned improvement (M8 / v2 API cleanup)**: Switch the response structs in `internal/handler/items.go` and `dashboard.go` to pointer types (`*string` / `*int32`), aligning with the admin DTO pattern. This is a **breaking change** for JSON API clients (they must update parsing from `{String,Valid}` to plain `null`), so it belongs in a coordinated v2 API pass. Surfaced while authoring the OpenAPI spec (M7b).
