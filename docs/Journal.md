@@ -126,3 +126,37 @@ M5 這一輪，主對話（規劃 + review）與 Claude Code（執行）的分�
 - **M5c 的 `lib/pq` 未驗證路徑**：這是最典型的一次。sqlc 在 database/sql 模式下對 text[] 參數自動塞了 `pq.Array`，而所有 service/web 測試都是 mock、模型又起不了 dev 容器——整條 `array_position(pq.Array(...), job)` 的 SQL **從沒對真 Postgres 跑過**。`make test` 全綠給的是假安心。review 抓到後要求 merge 前本機 `make dev-up` 實跑 `/items` + 職業 filter + 翻頁，確認不 500、排序對、濾鏡在，才放行。
 
 一句話總結 M5：**mock 測試對「碰 DB 的程式碼」只能給假信心，真正的閘門是對真實環境跑一次**；而「規劃時先看程式碼、審查時不放過未驗證的假設」比把 brief 寫得多完整都更能決定成品品質。
+
+## M6 → M6b：fly.io 撞信用卡牆，改 Render
+
+M6 原訂部署到 fly.io，brief 都寫好、模型也產了 `fly.toml` + GitHub Actions deploy workflow（PR #31）。結果卡在最後一哩：**fly 註冊要求預刷信用卡**，不想為 side project 綁卡，改用 **Render**（免信用卡、跟既有 urlshortener 同平台），DB 續用 **Neon**（外接 serverless Postgres）。M6 fly brief 與 PR #31 保留當紀錄、不 merge——「原本要上 fly、卡在刷卡 → 改 Render」本身就是個真實決策敘事。
+
+改平台前先查證了 Render free 對 scheduler 的痛點（15 分休眠會殺掉 in-process cron、cron job 服務要收費），確認這會影響未來的 M4 但不擋 M6b。過程中一個好的架構討論：起初想把 `render.yaml` 跟 app co-located（如 fly.toml 那樣），但查文件發現 **Render Blueprint 檔硬性規定必須在 repo root、檔名 `render.yaml`**，搬不進 app 目錄——這跟 fly 用 `--config` 指路不同。轉念：root 的 render.yaml 本來就是「整個 monorepo 的部署清單」，多 app 靠檔內多個 service block 區分。另外補了兩個實用設定：`autoDeployTrigger: checksPass`（CI 綠才 deploy，取代 fly 那套 GH Actions + token）、以及後來加的 `buildFilter`（讓 docs-only 的 merge 不再無謂觸發 redeploy）。
+
+## M6b 上線與灌資料的攻防
+
+首次 deploy 一次過：build 通（`dockerContext: .` 讓 `COPY packages/httpclient` 找得到）、goose 對 Neon migrate 到 v4、`/health` 綠、`Your service is live`。但真正的硬仗是**灌資料**，連環踩了三個坑：
+
+1. **wiki 被 Cloudflare 擋雲端 IP**：從 Render 新加坡機房打灰機回 403——住宅 IP 能過、datacenter IP 被 flag。這坐實了 ADR-0005 早記的「方案脆弱」。
+2. **本機直寫 Neon 撞逾時**：改從本機灌，但機器在台灣、Neon 在新加坡，每筆 upsert 都是跨海往返，1963 筆 wiki 就撞到 handler 2 分鐘上限、prices 17667 筆更是無望。這是我**給錯建議**的一次（「本機對 Neon 灌」對 write-heavy scrape 不成立）。
+3. **解法：dump/restore**。發現本機 docker postgres 其實早有開發期灌好的完整資料（1963 items + 21597 snapshots + 9 world），於是 `pg_dump --data-only` 兩張表 → `psql` 串流灌進 Neon（COPY 串流跨海也快）+ `setval` 修序列。demo 立刻有資料。
+
+期間還有兩次**憑證外洩**（使用者把 ADMIN_TOKEN 與 Neon 連線字串連密碼貼進對話），當場提醒輪替。最後試 admin 頁刷新 prices，撞上**同步 289 秒的 5 分鐘 handler 上限**——Universalis 當天降級變慢，只跑完 3 個 world（5889 筆）就逾時，job 乾淨標 `failed`（M3c 的 defer `context.Background()` 在 production 生效）。這是 M4「排程要改非同步 + external-trigger」最直接的實錘。
+
+## M7a：ADR + 雙語 README + 架構圖 + ROADMAP
+
+Portfolio polish 拆兩支（敘事文件 vs OpenAPI）。M7a 產 6 篇 ADR（Go workspaces / Postgres+sqlc+goose / chi / htmx+templ / wiki Cloudflare / revenue 命名，每篇誠實寫代價）、雙語 README（英文主 + 中文區塊 + 嵌 Mermaid）、2 張架構圖。使用者中途決定把 future work 從「排除」改成「用 `docs/ROADMAP.md` 記錄」——框成「known limitations + 為什麼」反而是工程成熟度的加分。brief 裡特別釘死三個「別寫錯」：部署寫 Render 非 fly、排程標 planned/M4 非已實作、v1 是 revenue 非真實 ROI；並要模型先核對 §7.1 哪些已完成、不准寫成假待辦（M5a backfills 已做進 CLAUDE.md）。
+
+## M7b：OpenAPI 照 code 不照 plan
+
+M7b 寫 `openapi.yaml`。這站的價值在於**規劃時先讀了實際 handler code**，抓出 API 跟 plan §7 的三個關鍵差異：回應是扁平物件、沒有 `{data,meta}` envelope；nullable 序列化兩套不一致（query 層是醜的 `{String,Valid}` 物件、admin `/jobs` 是乾淨 pointer）；錯誤一律 `{"error":...}`。brief 要求「以 handler struct 為唯一真實來源」，模型照做、還**反過來修正了 brief 導引表的錯**（`/jobs` 其實回 `{jobs,total}` 包起來、limit 是 1–100 非我寫的 bare array）。用 Go 的 kin-openapi validator 真驗過（exit 0）。順帶把「query 層 nullable 正規化」列進 ROADMAP 當 v2 breaking change。
+
+## Meta：M6–M7 的教訓
+
+M6–M7 把幾條 M5 學到的東西又驗證一次，也加了新的：
+
+- **平台約束要先查、別憑記憶**：fly 刷卡、Render 休眠、Render Blueprint 必在 root、Neon direct vs pooler、buildFilter——這些都是查文件才知道的現況，寫進 brief 前先查省掉大量返工。
+- **「跑在哪裡」跟「延遲」是設計約束**：灌資料的攻防全繞著「wiki 要住宅 IP、DB 寫入要跟 Neon 同區、同步長請求撞平台逾時」打轉——這三個約束直接定義了 M4 的架構（非同步 + external-trigger + 從對的地方觸發）。
+- **read code before you spec**：M7b 若照 plan 寫，就會生出一份「漂亮但錯」的 OpenAPI。先讀 code 不只避錯，還讓 review 能反向修正 brief。
+- **sandbox 不可信、以 file-tool / GitHub 為準**：這段大量文件編輯裡，sandbox mount 反覆出現幻影 NUL / 假截斷 / 「binary file」誤判，每次都靠 file-tool 或 GitHub render 當權威才確認磁碟其實乾淨。這條 M3a 就記過，M6–M7 又踩滿。
+- **pivot 是敘事資產**：fly→Render 不是失敗，是一段「懂平台約束、為約束選方案」的好故事，正好寫進 ROADMAP 與面試。
