@@ -6,7 +6,7 @@ RUN go mod download
 
 COPY . .
 RUN go build -o server ./cmd/api/
-RUN go install github.com/pressly/goose/v3/cmd/goose@latest
+RUN go install github.com/pressly/goose/v3/cmd/goose@v3.27.0
 
 FROM alpine:latest
 WORKDIR /app
